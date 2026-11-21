@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 清理服务器上的旧版本：保留当前、上一个和按时间最新的 3 个版本，其余版本连同发布包和站点配置一起删除
 # 更早的版本需要时从对应提交重新发布。发布脚本在公网验收通过后执行，清理失败不影响这次发布
-# 用法：deploy/retain.sh <站点目录>，例如 /opt/caret
+# 用法：deploy/retain.sh <站点目录>
 set -euo pipefail
 shopt -s nullglob
 
