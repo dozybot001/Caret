@@ -176,9 +176,9 @@ export async function collectMessage(events, { onText, onThinking, onToolCall } 
  * @returns {Promise<{message: Object, finishReason: string, usage: Object|null}>} assistant 消息、模型结束回复的原因和这次请求的用量
  */
 export async function requestCompletion(connection, messages, signal, handlers) {
+    // 流式响应默认不带用量，要用 stream_options 请求
+    let asksUsage = !WITHOUT_USAGE_OPTION.has(connection.url);
     for (let attempt = 0; ;) {
-        // 流式响应默认不带用量，要用 stream_options 请求
-        const asksUsage = !WITHOUT_USAGE_OPTION.has(connection.url);
         const response = await fetch(endpoint(connection.url, '/chat/completions'), {
             method: 'POST',
             headers: headers(connection.key),
@@ -192,12 +192,16 @@ export async function requestCompletion(connection, messages, signal, handlers) 
             }),
             signal
         });
-        if (response.ok) return collectMessage(readEvents(response.body), handlers);
+        if (response.ok) {
+            if (!asksUsage) WITHOUT_USAGE_OPTION.add(connection.url);
+            return collectMessage(readEvents(response.body), handlers);
+        }
 
         const error = await responseError(response);
-        // 有的兼容服务不认识这个参数，整个请求都拒绝。去掉后马上再试，只是看不到用量
-        if (asksUsage && [400, 422].includes(response.status) && /stream_options|include_usage/.test(error.message)) {
-            WITHOUT_USAGE_OPTION.add(connection.url);
+        // 有的兼容服务不认识这个参数，整个请求都拒绝，报错里也不一定提到它。去掉后马上再试一次：
+        // 成功了就是这个参数的问题，之后不再带，只是看不到用量；还是失败就照常报错
+        if (asksUsage && [400, 422].includes(response.status) && !isContextError(error)) {
+            asksUsage = false;
             continue;
         }
         if (!RETRYABLE_STATUS.has(response.status) || attempt >= RETRY_DELAYS.length) throw error;

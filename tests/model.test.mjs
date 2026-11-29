@@ -77,9 +77,37 @@ test('请求流式响应带上用量；服务不认识这个参数时去掉再�
     await requestCompletion(strict, [], signal);
     assert.deepEqual(bodies.map(body => 'stream_options' in body), [true, false, false]);
 
-    // 别的 400 照常报错
-    globalThis.fetch = async () => new Response(JSON.stringify({ error: { message: 'Invalid model' } }), { status: 400 });
-    await assert.rejects(requestCompletion(connect('https://known.test/v1'), [], signal), error => error.status === 400);
+    // 报错里没有提到这个参数的服务也一样
+    bodies.length = 0;
+    globalThis.fetch = async (url, options) => {
+        const body = JSON.parse(options.body);
+        bodies.push(body);
+        return body.stream_options ? new Response('Bad Request', { status: 400 }) : reply();
+    };
+    const vague = connect('https://vague.test/v1');
+    await requestCompletion(vague, [], signal);
+    await requestCompletion(vague, [], signal);
+    assert.deepEqual(bodies.map(body => 'stream_options' in body), [true, false, false]);
+
+    // 去掉后还是失败的，照常报错，下次仍然带这个参数
+    bodies.length = 0;
+    globalThis.fetch = async (url, options) => {
+        bodies.push(JSON.parse(options.body));
+        return new Response(JSON.stringify({ error: { message: 'Invalid model' } }), { status: 400 });
+    };
+    const known = connect('https://known.test/v1');
+    await assert.rejects(requestCompletion(known, [], signal), error => error.status === 400 && error.message === 'Invalid model');
+    await assert.rejects(requestCompletion(known, [], signal));
+    assert.deepEqual(bodies.map(body => 'stream_options' in body), [true, false, true, false]);
+
+    // 上下文超限不是这个参数的问题，不多请求一次
+    bodies.length = 0;
+    globalThis.fetch = async (url, options) => {
+        bodies.push(JSON.parse(options.body));
+        return new Response(JSON.stringify({ error: { message: 'maximum context length is 8192 tokens' } }), { status: 400 });
+    };
+    await assert.rejects(requestCompletion(known, [], signal), error => error.status === 400);
+    assert.equal(bodies.length, 1);
 });
 
 test('识别上下文超限错误', () => {
