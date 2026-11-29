@@ -106,8 +106,8 @@ export function normalizePath(path) {
     return parts.join('/') || '.';
 }
 
-/** 用户消息里的引用写成「@路径:行号」，例如 @src/app/site.js:12-18 */
-const REFERENCE = /^@?(.*?)(?::(\d+)(?:-(\d+))?)?$/;
+/** 用户消息里的引用写成「@路径:行号」，例如 @src/app/site.js:12-18；路径里有空格时带引号，例如 @"docs/my notes.md":3 */
+const REFERENCE = /^@?("?)(.*?)\1(?::(\d+)(?:-(\d+))?)?$/;
 
 /**
  * 找到模型要用的路径。模型有时把引用原样当成路径，这个路径不存在而去掉 @ 和行号后存在时，用后者
@@ -121,7 +121,8 @@ function locate(workspace, path) {
     const exists = candidate => candidate === '.' || paths.includes(candidate) || workspace.isDirectory(candidate);
     if (exists(target)) return { target };
 
-    const [, cleaned, first, last] = target.match(REFERENCE);
+    const [, , referenced, first, last] = target.match(REFERENCE);
+    const cleaned = referenced && normalizePath(referenced);
     if (!cleaned || cleaned === target || !exists(cleaned)) return { target };
     if (!first) return { target: cleaned };
     const offset = Number(first);

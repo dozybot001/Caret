@@ -76,13 +76,13 @@ export class Composer {
     }
 
     /**
-     * 把编辑器里选中的位置引用到输入框的光标处
-     * @param {string} path - 文件路径
-     * @param {Object} selection - Monaco 的选区
+     * 把文件、文件夹或编辑器里选中的位置引用到输入框的光标处
+     * @param {string} path - 文件路径，文件夹以 / 结尾
+     * @param {Object|null} selection - Monaco 的选区，引用整个文件或文件夹时不给
      */
-    addReference(path, selection) {
+    addReference(path, selection = null) {
         const { input } = this;
-        const reference = formatReference(path, selectedLines(selection));
+        const reference = formatReference(path, selection && selectedLines(selection));
         const { value, caret } = insertReference(input.value, input.selectionStart, input.selectionEnd, reference);
         input.value = value;
         this._edited();

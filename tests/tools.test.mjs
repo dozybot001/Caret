@@ -113,6 +113,12 @@ test('模型把引用原样当成路径时，按引用的文件和行号处理',
     assert.equal((await run(ws, 'edit', { path: '@src/a.js:2', old: 'two', new: '2' })).ok, true);
     assert.match(ws.state.get('src/a.js'), /^one\n2\n/);
 
+    // 路径里有空格时引用带引号
+    const spaced = workspace({ 'my docs/my notes.md': 'one\ntwo\nthree\n' });
+    assert.match((await run(spaced, 'read', { path: '@"my docs/my notes.md":2' })).output, /^two\n\n\[Showing lines 2-2/);
+    assert.equal((await run(spaced, 'read', { path: '"my docs/my notes.md"' })).target, 'my docs/my notes.md');
+    assert.equal((await run(spaced, 'read', { path: '@"my docs/"' })).output, 'my notes.md');
+
     // 真有这个名字的文件时不改写路径
     assert.equal((await run(ws, 'read', { path: '@types/x.d.ts' })).output, 'types');
     assert.equal((await run(ws, 'read', { path: 'notes:1' })).output, 'literal');

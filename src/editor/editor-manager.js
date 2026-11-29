@@ -34,6 +34,8 @@ export class EditorManager {
         // 文件管理器实例（用于通过路径获取文件句柄）
         this.fileManager = null;
         this._changesTimer = null;
+        /** 等 diff 算完后再选中引用的行，见 revealLines */
+        this._pendingReveal = null;
 
         /** 普通编辑器和 Diff 编辑器 */
         this.views = new EditorViews(editorContainer, () => this.saveCurrentTab());
@@ -257,10 +259,44 @@ export class EditorManager {
     }
 
     /**
+     * 在当前标签页里选中这几行，并滚动到看得见的位置。行号超出文件时停在最后一行
+     * @param {number} startLine - 第一行
+     * @param {number} endLine - 最后一行
+     */
+    revealLines(startLine, endLine = startLine) {
+        const tab = this.getTab(this.currentTabId);
+        if (!tab) return;
+        const view = tab.showDiff ? this.views.diff.getModifiedEditor() : this.views.standard;
+        const lineCount = tab.model.getLineCount();
+        const first = Math.min(startLine, lineCount);
+        const last = Math.min(Math.max(endLine, first), lineCount);
+        const range = new monaco.Range(first, 1, last, tab.model.getLineMaxColumn(last));
+        const select = () => {
+            view.setSelection(range);
+            view.revealRangeInCenterIfOutsideViewport(range);
+        };
+        select();
+        if (!tab.showDiff) return;
+        // diff 刚换上这个文件时还没算完，算完后没改动的部分才折叠起来。光标移进折叠的部分时 Monaco 会把它展开，
+        // 所以那时先把光标挪开，再选一次
+        this._pendingReveal = this.views.diff.onDidUpdateDiff(() => {
+            this._cancelPendingReveal();
+            view.setPosition({ lineNumber: 1, column: 1 });
+            select();
+        });
+    }
+
+    _cancelPendingReveal() {
+        this._pendingReveal?.dispose();
+        this._pendingReveal = null;
+    }
+
+    /**
      * 显示标签页：有待审阅的改动时显示 diff，否则显示普通编辑器
      * @private
      */
     present(tab, focus = true) {
+        this._cancelPendingReveal();
         if (tab.showDiff) {
             this.views.standardWrapper.classList.add('hidden');
             this.views.diffWrapper.classList.remove('hidden');

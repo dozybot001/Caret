@@ -28,6 +28,7 @@ export class FileTreeUI {
         this.fileTreeContainer = fileTreeContainer;
         this.fileTreePanel = fileTreePanel;
         this.onFileClick = null;
+        this.onRowMenu = null; // 在文件或文件夹上点右键时调用 ({row, path, isFolder, point}) => void
         this.onOpenFolder = null;
         this.onResumeFolder = null;
         this.onReleaseFolder = null;
@@ -150,6 +151,7 @@ export class FileTreeUI {
         tree.setAttribute('aria-label', rootName);
         tree.addEventListener('keydown', event => this._onTreeKey(event, tree));
         tree.addEventListener('focusin', event => this._setActiveRow(tree, event.target));
+        tree.addEventListener('contextmenu', event => this._onTreeMenu(event));
         this._renderTreeNodes(treeData, tree, "");
         fragment.appendChild(tree);
         const active = (this.activePath && tree.querySelector(`[data-path="${CSS.escape(this.activePath)}"]`))
@@ -298,6 +300,26 @@ export class FileTreeUI {
         }
         event.preventDefault();
         target?.focus();
+    }
+
+    /**
+     * 在文件或文件夹上点右键，或者用键盘的菜单键。用键盘时没有指针位置，菜单开在这一行下面
+     * @private
+     * @param {MouseEvent} event - contextmenu 事件
+     */
+    _onTreeMenu(event) {
+        const row = event.target.closest('[role="treeitem"]');
+        if (!row || !this.onRowMenu) return;
+        event.preventDefault();
+        const rect = row.getBoundingClientRect();
+        const isPointer = event.clientX >= rect.left && event.clientX <= rect.right
+            && event.clientY >= rect.top && event.clientY <= rect.bottom;
+        this.onRowMenu({
+            row,
+            path: row.dataset.path,
+            isFolder: row.classList.contains('is-folder'),
+            point: isPointer ? { x: event.clientX, y: event.clientY } : { x: rect.left + 16, y: rect.bottom }
+        });
     }
 
     /**

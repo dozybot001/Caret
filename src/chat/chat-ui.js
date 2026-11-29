@@ -7,6 +7,7 @@
 
 import { t, onLanguageChange } from '../i18n/index.js';
 import { renderMarkdown } from './markdown.js';
+import { findReferences } from './mentions.js';
 
 /** 离底部小于这个距离时继续跟随最新内容 */
 const STICK_DISTANCE = 8;
@@ -46,6 +47,8 @@ export class ChatUI {
         this.contextRing = contextRing;
         this.contextUsage = 0;
         this.onFileClick = null; // 点击改动步骤时调用 (filePath) => void
+        this.knownFiles = null; // 返回能点开的文件路径 () => string[]
+        this.onReferenceClick = null; // 点击用户消息里的引用时调用 ({path, startLine, endLine}) => void
 
         this.rows = [];
         this.status = null;
@@ -113,7 +116,7 @@ export class ChatUI {
         const { data, element } = row;
         switch (data.type) {
             case 'user':
-                this._drawMessage(row, content => { content.textContent = data.text; });
+                this._drawMessage(row, content => this._drawUserText(content, data.text));
                 break;
             case 'reply':
                 this._drawMessage(row, content => renderMarkdown(content, data.text));
@@ -150,6 +153,34 @@ export class ChatUI {
         }
         this._drawCopyButton(row);
         fill(row.content);
+    }
+
+    /**
+     * 绘制用户消息。指向已知文件的引用可以点开，其余照原样显示
+     * @private
+     * @param {HTMLElement} content - 消息内容
+     * @param {string} text - 消息文本
+     */
+    _drawUserText(content, text) {
+        const references = text.includes('@') ? findReferences(text, new Set(this.knownFiles?.() ?? [])) : [];
+        const parts = [];
+        let position = 0;
+        for (const reference of references) {
+            const link = createElement('a', 'message-reference', text.slice(reference.start, reference.end));
+            link.href = '#';
+            link.addEventListener('click', (event) => {
+                event.preventDefault();
+                this.onReferenceClick?.(reference);
+            });
+            parts.push(text.slice(position, reference.start), link);
+            position = reference.end;
+        }
+        content.replaceChildren(...parts, text.slice(position));
+    }
+
+    /** 已知的文件变了，重新判断用户消息里哪些引用能点开 */
+    refreshReferences() {
+        this.rows.filter(row => row.data.type === 'user').forEach(row => this._draw(row));
     }
 
     _drawCopyButton({ copyButton, isCopied }) {

@@ -117,7 +117,7 @@ export class EditorViews {
     _bindReference(editor) {
         editor.addAction({
             id: 'caret.reference',
-            label: t('editor.reference'),
+            label: t('chat.reference'),
             keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyL],
             contextMenuGroupId: 'navigation',
             contextMenuOrder: 0,

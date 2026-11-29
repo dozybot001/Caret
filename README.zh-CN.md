@@ -7,7 +7,7 @@
 <p align="center">极轻量的浏览器 Coding Agent</p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.16.1-f06b32" alt="版本 0.16.1"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.17.0-f06b32" alt="版本 0.17.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/dozybot001/Caret" alt="许可证"></a>
 </p>
 
@@ -28,7 +28,7 @@ Caret 运行在浏览器里，不用安装，也不用账号。打开一个本�
 
 1. 打开 <https://caret.tenonai.cn/>
 2. 在设置里选择模型服务，填写 API Key
-3. 打开或拖入一个文件夹，说明要改什么。输入 `@` 可以引用文件，在编辑器里选中代码按 `Ctrl/Cmd+L` 可以引用这几行
+3. 打开或拖入一个文件夹，说明要改什么。输入 `@` 或在文件树里右键可以引用文件，在编辑器里选中代码按 `Ctrl/Cmd+L` 可以引用这几行
 4. 看完 diff，点“写入文件”或按 `Ctrl/Cmd+Enter`。写入后可以撤销
 
 其他浏览器不能访问本地文件夹（File System Access API），所以 Caret 也不做手机应用。在本地运行见 [CONTRIBUTING.md](CONTRIBUTING.md)。

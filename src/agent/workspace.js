@@ -15,6 +15,7 @@ export class Workspace {
         this.files = [];
         /** 运行时是否让编辑器跟随 Agent 显示最新改动 */
         this.follow = true;
+        this.onFilesChange = null; // 重新扫描后文件列表变了时调用
     }
 
     get name() {
@@ -23,7 +24,10 @@ export class Workspace {
 
     /** 重新扫描项目文件 */
     async refresh() {
-        this.files = (await this.file.getAllFiles()).map(file => file.path);
+        const files = (await this.file.getAllFiles()).map(file => file.path);
+        const isChanged = files.length !== this.files.length || files.some((path, index) => path !== this.files[index]);
+        this.files = files;
+        if (isChanged) this.onFilesChange?.();
     }
 
     /**

@@ -29,6 +29,17 @@ export function placePopup(popup, anchor) {
     popup.style.top = `${top}px`;
 }
 
+/**
+ * 把浮层放在指针位置，超出窗口时往回收
+ * @param {HTMLElement} popup - 浮层
+ * @param {{x: number, y: number}} point - 窗口里的坐标
+ */
+function placeAtPoint(popup, { x, y }) {
+    const { width, height } = popup.getBoundingClientRect();
+    popup.style.left = `${Math.max(VIEWPORT_MARGIN, Math.min(x, innerWidth - width - VIEWPORT_MARGIN))}px`;
+    popup.style.top = `${Math.max(VIEWPORT_MARGIN, Math.min(y, innerHeight - height - VIEWPORT_MARGIN))}px`;
+}
+
 export class SelectMenu {
     /** @param {HTMLElement} element - 带 popover 属性的菜单元素 */
     constructor(element) {
@@ -62,11 +73,14 @@ export class SelectMenu {
      * @param {boolean} settings.searchable - 显示搜索框
      * @param {boolean} settings.allowCustom - 允许使用列表外的输入
      * @param {Object} settings.footer - 固定在列表下方、不参与搜索的选项
+     * @param {{x: number, y: number}} settings.point - 作为右键菜单开在这个位置。这时触发元素不是下拉按钮：
+     * 不标记展开状态，选中后焦点由 onPick 决定
      */
-    open(anchor, options, current, onPick, { searchable = false, allowCustom = false, footer = null } = {}) {
+    open(anchor, options, current, onPick, { searchable = false, allowCustom = false, footer = null, point = null } = {}) {
         const menu = this.element;
         this.anchor?.setAttribute('aria-expanded', 'false');
-        this.anchor = anchor;
+        this.anchor = point ? null : anchor;
+        const place = () => (point ? placeAtPoint(menu, point) : placePopup(menu, anchor));
         // 对话框打开时外部内容不可操作，关闭时里面的内容不显示，所以菜单跟着触发元素走
         const container = anchor.closest('dialog') || document.body;
         if (menu.parentElement !== container) container.appendChild(menu);
@@ -79,6 +93,11 @@ export class SelectMenu {
             option.textContent = label;
             option.setAttribute('aria-selected', String(value === current));
             option.addEventListener('click', () => {
+                if (point) {
+                    menu.hidePopover();
+                    onPick(value);
+                    return;
+                }
                 onPick(value);
                 menu.hidePopover();
                 anchor.focus({ preventScroll: true });
@@ -103,7 +122,7 @@ export class SelectMenu {
                 rows.push(empty);
             }
             list.replaceChildren(...rows);
-            if (menu.matches(':popover-open')) placePopup(menu, anchor);
+            if (menu.matches(':popover-open')) place();
         };
 
         const sections = [list];
@@ -128,9 +147,11 @@ export class SelectMenu {
 
         menu.replaceChildren(...sections);
         renderOptions();
-        menu.style.minWidth = `${Math.max(anchor.offsetWidth, MENU_MIN_WIDTH)}px`;
+        menu.style.minWidth = point ? '' : `${Math.max(anchor.offsetWidth, MENU_MIN_WIDTH)}px`;
         if (!menu.matches(':popover-open')) menu.showPopover();
-        placePopup(menu, anchor);
+        // 菜单已经开着时换内容不会再触发 beforetoggle，这里补上展开状态
+        this.anchor?.setAttribute('aria-expanded', 'true');
+        place();
         (search || list.querySelector('[aria-selected="true"]') || list.querySelector('.select-option'))?.focus();
         list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
     }

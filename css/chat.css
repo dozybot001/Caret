@@ -81,6 +81,16 @@
     opacity: 1;
 }
 
+/* 用户消息里能点开的文件引用 */
+.message-reference {
+    color: var(--accent-text);
+    text-decoration: none;
+}
+
+.message-reference:hover {
+    text-decoration: underline;
+}
+
 /* 工具步骤 */
 .step {
     display: flex;

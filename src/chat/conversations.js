@@ -107,6 +107,8 @@ export class Conversations {
         }
         this.app.agent.restore(session.messages);
         this.app.chatUI.restore(session.timeline);
+        // 刚打开页面时还没扫描过文件，扫描后旧消息里的引用才能点开
+        if (this.app.file.hasRoot()) this.app.workspace.refresh().catch(() => {});
         this.app.connection.resetSession();
         this.updateUsage();
         this.historyUI.render(this.sessions, id);

@@ -101,6 +101,9 @@ export class AppController {
 
         this.chatUI = new ChatUI(this.chatPanel, element('chat-messages'), element('chat-input'), element('context-ring'));
         this.chatUI.onFileClick = path => this.review.open(path);
+        this.chatUI.knownFiles = () => [...this.workspace.paths(), ...this.editor.tabs.map(tab => tab.id)];
+        this.chatUI.onReferenceClick = reference => this.openReference(reference);
+        this.workspace.onFilesChange = () => this.chatUI.refreshReferences();
 
         this.fileTreeUI = new FileTreeUI(element('file-tree'), element('file-tree-panel'));
         this.fileHandlers = new FileHandlers({
@@ -152,6 +155,12 @@ export class AppController {
             this.editor.openFile(handle, path, isPreview && this.store.getConfig().previewTabs);
             if (this.fileTreeUI.isOverlay()) this.fileTreeUI.setFileTreeVisible(false);
         };
+        this.fileTreeUI.onRowMenu = ({ row, path, isFolder, point }) => {
+            this.settings.menu.open(row, [{ value: 'reference', label: t('chat.reference') }], null, () => {
+                if (this.fileTreeUI.isOverlay()) this.fileTreeUI.setFileTreeVisible(false);
+                this.composer.addReference(isFolder ? `${path}/` : path);
+            }, { point });
+        };
 
         // 窗口变窄时文件树改为覆盖式，先收起，避免挡住编辑器
         window.matchMedia('(max-width: 900px)').addEventListener('change', () => {
@@ -166,6 +175,27 @@ export class AppController {
         }
 
         onLanguageChange(() => this._renderStatic());
+    }
+
+    /**
+     * 打开对话里引用的文件，引用带行号时选中那几行。和从文件树打开一样，编辑器不再跟随 Agent
+     * @param {{path: string, startLine?: number, endLine?: number}} reference - 引用
+     */
+    async openReference({ path, startLine, endLine }) {
+        const { editor } = this;
+        this.workspace.follow = false;
+        if (editor.getTab(path)) {
+            editor.switchTab(path);
+        } else {
+            const handle = await this.file.getFileHandleByPath(path).catch(() => null);
+            if (!handle) {
+                window.notify?.alert(t('chat.referenceMissing', path), { type: 'warning' });
+                return;
+            }
+            await editor.openFile(handle, path, this.store.getConfig().previewTabs);
+        }
+        if (editor.currentTabId === path && startLine) editor.revealLines(startLine, endLine);
+        if (this.isNarrow()) this.chatPanel.classList.add('collapsed');
     }
 
     /** 窄屏时 Agent 面板和编辑器只显示一个 */

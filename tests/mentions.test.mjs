@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-    completeMention, formatReference, insertReference, mentionAt, rankPaths, selectedLines, withDirectories
+    completeMention, findReferences, formatReference, insertReference, mentionAt, rankPaths, selectedLines, withDirectories
 } from '../src/chat/mentions.js';
 
 test('光标前的 @ 才算引用，邮箱和已经打完的引用不算', () => {
@@ -77,4 +77,53 @@ test('选中文件后补上空格，选中文件夹后可以接着选', () => {
     assert.deepEqual(completeMention('看看 @ma', 3, 6, 'src/main.js'), { value: '看看 @src/main.js ', caret: 16 });
     assert.deepEqual(completeMention('看看 @sr 里的', 3, 6, 'src/'), { value: '看看 @src/ 里的', caret: 8 });
     assert.deepEqual(completeMention('@ma 的入口', 0, 3, 'src/main.js'), { value: '@src/main.js 的入口', caret: 12 });
+});
+
+test('路径里有空格时引用带引号，引号里可以接着输入', () => {
+    assert.equal(formatReference('docs/my notes.md'), '@"docs/my notes.md"');
+    assert.equal(formatReference('docs/my notes.md', { startLine: 3, endLine: 5 }), '@"docs/my notes.md":3-5');
+    assert.equal(formatReference('src/chat/'), '@src/chat/');
+
+    assert.deepEqual(mentionAt('看看 @"my docs/no', 15), { start: 3, query: 'my docs/no' });
+    assert.deepEqual(mentionAt('@"', 2), { start: 0, query: '' });
+    // 引号合上后就打完了
+    assert.equal(mentionAt('@"my docs/my notes.md" 里', 22), null);
+    assert.equal(mentionAt('@"my docs/my notes.md" 里', 23), null);
+
+    // 选中带空格的文件夹：光标停在后引号前面，还在这个引用里
+    const folder = completeMention('看看 @my', 3, 6, 'my docs/');
+    assert.deepEqual(folder, { value: '看看 @"my docs/"', caret: 13 });
+    assert.deepEqual(mentionAt(folder.value, folder.caret), { start: 3, query: 'my docs/' });
+    // 再选里面的文件，后引号一起换掉
+    assert.deepEqual(
+        completeMention('看看 @"my docs/no"', 3, 15, 'my docs/my notes.md'),
+        { value: '看看 @"my docs/my notes.md" ', caret: 26 }
+    );
+    assert.deepEqual(completeMention('@"sr" 里', 0, 4, 'src/'), { value: '@src/ 里', caret: 5 });
+    assert.deepEqual(completeMention('@my', 0, 3, 'my notes.md'), { value: '@"my notes.md" ', caret: 15 });
+});
+
+test('消息里指向已知文件的引用能找出来，后面直接跟着别的字也行', () => {
+    const files = new Set(['src/app/site.js', 'src/app/site.json', 'docs/my notes.md', 'README.md']);
+    const find = text => findReferences(text, files).map(({ start, end, ...rest }) => ({ text: text.slice(start, end), ...rest }));
+
+    assert.deepEqual(find('看看 @src/app/site.js:12-18 这里'), [
+        { text: '@src/app/site.js:12-18', path: 'src/app/site.js', startLine: 12, endLine: 18 }
+    ]);
+    assert.deepEqual(find('把@src/app/site.js:3的写法改成和@README.md一样。'), [
+        { text: '@src/app/site.js:3', path: 'src/app/site.js', startLine: 3, endLine: 3 },
+        { text: '@README.md', path: 'README.md' }
+    ]);
+    // 取最长的那个文件
+    assert.deepEqual(find('@src/app/site.json.'), [{ text: '@src/app/site.json', path: 'src/app/site.json' }]);
+    assert.deepEqual(find('见 @"docs/my notes.md":2，还有'), [
+        { text: '@"docs/my notes.md":2', path: 'docs/my notes.md', startLine: 2, endLine: 2 }
+    ]);
+    // 行号从 1 开始，范围写反了按一行算
+    assert.deepEqual(find('@README.md:0'), [{ text: '@README.md', path: 'README.md' }]);
+    assert.deepEqual(find('@README.md:9-2'), [{ text: '@README.md:9-2', path: 'README.md', startLine: 9, endLine: 9 }]);
+
+    // 不认识的路径、文件夹和邮箱不算
+    assert.deepEqual(find('@src/missing.js 和 @src/app/ 和 a@README.md 和 @"docs/other.md"'), []);
+    assert.deepEqual(findReferences('@README.md', new Set()), []);
 });
