@@ -21,6 +21,18 @@ export class Review {
             onDiscardAll: () => this._discard(app.editor.changes.list().map(change => change.path)),
             onApply: force => this.apply(force)
         });
+        app.editor.changes.onRevert = path => {
+            app.agent.addNote(`[The user reverted part of the changes to ${path}. Read the file again before editing it.]`);
+        };
+    }
+
+    /**
+     * Agent 运行时锁住写入、放弃和撤回
+     * @param {boolean} locked - 是否锁住
+     */
+    setLocked(locked) {
+        this.ui.setLocked(locked);
+        this.app.editor.views.setRevertEnabled(!locked);
     }
 
     /**

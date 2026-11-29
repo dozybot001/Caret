@@ -7,7 +7,7 @@
 <p align="center">An ultralight coding agent in your browser</p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.13.0-f06b32" alt="Version 0.13.0"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.14.0-f06b32" alt="Version 0.14.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/dozybot001/Caret" alt="License"></a>
 </p>
 
@@ -36,7 +36,7 @@ Other browsers cannot access local folders (the File System Access API), which i
 ## What it does
 
 - **Three tools, no shell.** The Agent has `read`, `write` and `edit`; Caret runs no commands, runs no tests and never writes to `.git`.
-- **Diff first, disk second.** Changes stay in a Monaco editor until you apply them, and apply and undo first check whether another program changed the file.
+- **Diff first, disk second.** Changes stay in a Monaco editor until you apply them, you can revert any single change, and apply and undo first check whether another program changed the file.
 - **No hidden memory.** Project rules are `AGENTS.md` and `CLAUDE.md`, and a new rule is one more line you review like any other diff.
 - **Your model and your key.** DeepSeek, Kimi, Qwen, OpenAI, OpenRouter or any OpenAI-compatible URL, with model lists and reasoning levels from the provider's `/models` API.
 - **A small context.** The system prompt and tools take about 700 tokens, and compaction clears older tool results instead of asking the model for a summary.

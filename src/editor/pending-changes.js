@@ -16,6 +16,26 @@ function positionAt(text, offset) {
 const toEditorText = bytes => decodeBytes(bytes).text.replace(/\r\n/g, '\n');
 
 /**
+ * 把一处改动恢复成改动前的样子，其他改动不动
+ * @param {string} base - 改动前的内容（LF 换行）
+ * @param {string} text - 现在的内容（LF 换行）
+ * @param {Object} change - Monaco 的行级改动，行号从 1 开始；只删了行时 modifiedEndLineNumber 为 0，
+ *   modifiedStartLineNumber 是删除位置的前一行；只加了行时 originalEndLineNumber 为 0
+ * @returns {string} 恢复后的内容
+ */
+export function revertLines(base, text, change) {
+    const original = base.split('\n');
+    const lines = text.split('\n');
+    const { originalStartLineNumber, originalEndLineNumber, modifiedStartLineNumber, modifiedEndLineNumber } = change;
+    const restored = originalEndLineNumber === 0 ? [] : original.slice(originalStartLineNumber - 1, originalEndLineNumber);
+    const [from, to] = modifiedEndLineNumber === 0
+        ? [modifiedStartLineNumber, modifiedStartLineNumber]
+        : [modifiedStartLineNumber - 1, modifiedEndLineNumber];
+    lines.splice(from, to - from, ...restored);
+    return lines.join('\n');
+}
+
+/**
  * 磁盘上的文件是否已经不是 Caret 读到的样子：新文件被其他程序建了出来，或者已有的文件被改过、删掉
  * @param {Object} fileManager - 文件管理器
  * @param {Object} tab - 标签页
@@ -30,6 +50,7 @@ export class PendingChanges {
     /** @param {Object} editor - 编辑器管理器 */
     constructor(editor) {
         this.editor = editor;
+        this.onRevert = null; // 撤回一处改动后调用，参数是文件路径
     }
 
     /**
@@ -107,6 +128,25 @@ export class PendingChanges {
         if (!tab) return;
         tab.showDiff = !tab.isNew;
         this.editor.switchTab(path, { focus });
+    }
+
+    /**
+     * 撤回一处改动，同一个文件的其他改动留着
+     * @param {string} path - 文件路径
+     * @param {Object} change - Monaco 的行级改动，见 revertLines
+     */
+    revert(path, change) {
+        const { editor } = this;
+        const tab = editor.getTab(path);
+        if (!tab || tab.isNew) return;
+        this._replaceText(tab, revertLines(tab.original, editor.modelText(tab), change));
+        editor.refreshDirty(tab);
+        if (!tab.isDirty) {
+            tab.showDiff = false;
+            if (editor.currentTabId === path) editor.present(tab, false);
+        }
+        editor.notifyChanges();
+        this.onRevert?.(path);
     }
 
     /**

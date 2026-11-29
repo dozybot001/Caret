@@ -76,6 +76,7 @@ export const en = {
     'changes.apply': 'Apply',
     'changes.discardAll': 'Discard all',
     'changes.discard': 'Discard this file',
+    'changes.revert': 'Revert this change',
     'changes.new': 'New',
     'changes.conflict': names => `${names} changed on disk after Caret read it.`,
     'changes.overwrite': 'Apply anyway',

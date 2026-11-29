@@ -4,6 +4,8 @@
  * @module editor-views
  */
 
+import { t } from '../i18n/index.js';
+
 /** 折叠未改动的代码时，改动前后保留的行数 */
 const FOLD_OPTIONS = { contextLineCount: 3, minimumLineCount: 3, revealLineCount: 20 };
 /** 编辑器比这个宽度窄时，并排 Diff 显示为行内 */
@@ -30,6 +32,10 @@ export class EditorViews {
         this.defaultFontFamily = '';
 
         this.onFontSizeChange = null; // 快捷键改变字号时调用
+        this.onRevert = null; // 撤回一处改动时调用，参数是 Monaco 的行级改动
+        /** Agent 运行时不能撤回，和放弃文件一样 */
+        this.revertEnabled = true;
+        this._revertMarks = null;
     }
 
     /** 创建编辑器，随容器大小调整布局 */
@@ -66,6 +72,7 @@ export class EditorViews {
 
         this._bindCommands(this.standard);
         this._bindCommands(this.diff.getModifiedEditor());
+        this._bindRevert(this.diff.getModifiedEditor());
 
         new ResizeObserver(() => {
             this.standard.layout();
@@ -97,6 +104,72 @@ export class EditorViews {
         shortcut(KeyCode.NumpadSubtract, () => this._changeFontSize(this.fontSize - 1));
         shortcut(KeyCode.Digit0, () => this._changeFontSize(RESET_FONT_SIZE));
         shortcut(KeyCode.Numpad0, () => this._changeFontSize(RESET_FONT_SIZE));
+    }
+
+    /**
+     * 每处改动的行号旁放一个撤回按钮，右键菜单里也能撤回光标所在的改动
+     * @private
+     * @param {Object} editor - Diff 编辑器右侧的编辑器
+     */
+    _bindRevert(editor) {
+        editor.updateOptions({ glyphMargin: true });
+        this._revertMarks = editor.createDecorationsCollection();
+        this.diff.onDidUpdateDiff(() => this._renderRevertMarks());
+
+        editor.onMouseDown(event => {
+            if (event.target.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN) return;
+            const change = this._changeAt(event.target.position?.lineNumber);
+            if (change) this.onRevert?.(change);
+        });
+        editor.addAction({
+            id: 'caret.revertChange',
+            label: t('changes.revert'),
+            contextMenuGroupId: 'navigation',
+            precondition: null,
+            run: () => {
+                if (!this.revertEnabled) {
+                    window.notify?.alert(t('folder.releaseBusy'), { type: 'warning' });
+                    return;
+                }
+                const change = this._changeAt(editor.getPosition()?.lineNumber);
+                if (change) this.onRevert?.(change);
+            }
+        });
+    }
+
+    /**
+     * 打开或关闭撤回
+     * @param {boolean} enabled - 能否撤回
+     */
+    setRevertEnabled(enabled) {
+        this.revertEnabled = enabled;
+        if (this.diff) this._renderRevertMarks();
+    }
+
+    /** 撤回按钮放在改动的第一行；只删了行时放在删除位置的前一行 */
+    _changes() {
+        if (!this.revertEnabled) return [];
+        return (this.diff.getLineChanges() || []).map(change => ({
+            change,
+            line: Math.max(1, change.modifiedStartLineNumber),
+            last: Math.max(1, change.modifiedEndLineNumber || change.modifiedStartLineNumber)
+        }));
+    }
+
+    _changeAt(lineNumber) {
+        if (!lineNumber) return null;
+        return this._changes().find(({ line, last }) => lineNumber >= line && lineNumber <= last)?.change ?? null;
+    }
+
+    _renderRevertMarks() {
+        const options = {
+            glyphMarginClassName: 'codicon codicon-discard diff-revert',
+            glyphMarginHoverMessage: { value: t('changes.revert') }
+        };
+        this._revertMarks.set(this._changes().map(({ line }) => ({
+            range: new monaco.Range(line, 1, line, 1),
+            options
+        })));
     }
 
     /**

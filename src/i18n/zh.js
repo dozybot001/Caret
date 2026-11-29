@@ -76,6 +76,7 @@ export const zh = {
     'changes.apply': '写入文件',
     'changes.discardAll': '放弃全部',
     'changes.discard': '放弃这个文件',
+    'changes.revert': '撤回这处改动',
     'changes.new': '新文件',
     'changes.conflict': names => `${names} 在 Caret 读取后被其他程序改过。`,
     'changes.overwrite': '仍然写入',

@@ -268,7 +268,7 @@ export class AppController {
         editor.onChangesUpdated = () => {
             const changes = editor.changes.list();
             this.review.ui.render(changes);
-            this.review.ui.setLocked(this.agent.running);
+            this.review.setLocked(this.agent.running);
             this.fileTreeUI.setChangedPaths(changes.map(change => change.path));
         };
         editor.onFileSaved = () => this.fileHandlers.refreshGit();
@@ -290,7 +290,7 @@ export class AppController {
         const startedAt = performance.now();
         this.replyRow = null;
         this.workspace.follow = this.store.getConfig().followAgent;
-        this.review.ui.setLocked(true);
+        this.review.setLocked(true);
         this.chatUI.setStatus('chat.thinking');
 
         const running = start();
@@ -311,7 +311,7 @@ export class AppController {
         } finally {
             this.chatUI.setStatus(null);
             this.conversations.updateUsage();
-            this.review.ui.setLocked(false);
+            this.review.setLocked(false);
             this.composer.updateSendButton();
             this.composer.input.focus();
             // 运行结束后从第一个改动开始审阅

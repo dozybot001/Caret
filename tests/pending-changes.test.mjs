@@ -98,3 +98,22 @@ test('保存前核对磁盘：文件被其他程序改过时先问，取消就�
     await editor.saveCurrentTab();
     assert.equal(asked.length, 2);
 });
+
+test('撤回一处改动：改过、新增、删掉的行各自恢复，其他改动不动', async () => {
+    const { revertLines } = await import('../src/editor/pending-changes.js');
+    const base = 'a\nb\nc\nd\n';
+    const change = (os, oe, ms, me) => ({
+        originalStartLineNumber: os, originalEndLineNumber: oe, modifiedStartLineNumber: ms, modifiedEndLineNumber: me
+    });
+
+    // 第 2 行改成 B，第 4 行改成 D：只撤回第 2 行
+    assert.equal(revertLines(base, 'a\nB\nc\nD\n', change(2, 2, 2, 2)), 'a\nb\nc\nD\n');
+    // 在第 1 行后加了两行
+    assert.equal(revertLines(base, 'a\nx\ny\nb\nc\nd\n', change(1, 0, 2, 3)), base);
+    // 删掉第 2、3 行，Monaco 给出删除位置的前一行
+    assert.equal(revertLines(base, 'a\nd\n', change(2, 3, 1, 0)), base);
+    // 删掉第 1 行，前面没有行
+    assert.equal(revertLines(base, 'b\nc\nd\n', change(1, 1, 0, 0)), base);
+    // 删掉最后一行
+    assert.equal(revertLines(base, 'a\nb\nc\n', change(4, 4, 3, 0)), base);
+});
