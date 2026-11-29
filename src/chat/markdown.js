@@ -119,7 +119,8 @@ export function parseMarkdown(text) {
 }
 
 /**
- * 解析行内结构。只有 http、https 和 mailto 链接会成为链接
+ * 解析行内结构。只有 http、https 和 mailto 链接会成为链接；其他地址可能是项目里的文件，
+ * 记成 file 节点，由对话界面判断能不能点开
  * @param {string} text - 文本
  * @returns {Array<Object>}
  */
@@ -137,7 +138,7 @@ export function parseInline(text) {
         else if (deleted !== undefined) nodes.push({ type: 'deleted', children: parseInline(deleted) });
         else if (url !== undefined) nodes.push({ type: 'link', href: url, children: [{ type: 'text', text: url }] });
         else if (SAFE_LINK.test(href)) nodes.push({ type: 'link', href, children: parseInline(label) });
-        else nodes.push({ type: 'text', text: label });
+        else nodes.push({ type: 'file', target: href, children: parseInline(label) });
 
         last = match.index + all.length;
     }
@@ -156,8 +157,10 @@ function createInline(node) {
         return code;
     }
 
-    const tag = { strong: 'strong', emphasis: 'em', deleted: 'del', link: 'a' }[node.type];
+    const tag = { strong: 'strong', emphasis: 'em', deleted: 'del', link: 'a', file: 'span' }[node.type];
     const element = document.createElement(tag);
+    // 地址只放在 data 属性里，不会被浏览器当成链接打开
+    if (node.type === 'file') element.dataset.file = node.target;
     if (node.type === 'link') {
         element.href = node.href;
         element.target = '_blank';

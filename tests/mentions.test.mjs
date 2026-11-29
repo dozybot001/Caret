@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-    completeMention, findReferences, formatReference, insertReference, mentionAt, rankPaths, selectedLines, withDirectories
+    completeMention, findReferences, formatReference, insertReference, mentionAt, rankPaths, resolveReference, selectedLines,
+    withDirectories
 } from '../src/chat/mentions.js';
 
 test('光标前的 @ 才算引用，邮箱和已经打完的引用不算', () => {
@@ -126,4 +127,49 @@ test('消息里指向已知文件的引用能找出来，后面直接跟着别�
     // 不认识的路径、文件夹和邮箱不算
     assert.deepEqual(find('@src/missing.js 和 @src/app/ 和 a@README.md 和 @"docs/other.md"'), []);
     assert.deepEqual(findReferences('@README.md', new Set()), []);
+});
+
+test('回复里没写 @ 的路径也能找出来，只认带目录或扩展名的', () => {
+    const files = new Set(['src/app/site.js', 'src/a.js', 'README.md', 'LICENSE', '.gitignore', 'docs/my notes.md']);
+    const find = text => findReferences(text, files, { bare: true })
+        .map(({ start, end, ...rest }) => ({ text: text.slice(start, end), ...rest }));
+
+    assert.deepEqual(find('改了src/app/site.js:12-18和 README.md。'), [
+        { text: 'src/app/site.js:12-18', path: 'src/app/site.js', startLine: 12, endLine: 18 },
+        { text: 'README.md', path: 'README.md' }
+    ]);
+    assert.deepEqual(find('（./src/a.js）、.gitignore, and src/a.js.'), [
+        { text: 'src/a.js', path: 'src/a.js' },
+        { text: '.gitignore', path: '.gitignore' },
+        { text: 'src/a.js', path: 'src/a.js' }
+    ]);
+    // 写了 @ 的照旧，两种写法按出现的顺序排
+    assert.deepEqual(find('src/a.js 和 @README.md:3 和 @"docs/my notes.md"').map(reference => reference.text), [
+        'src/a.js', '@README.md:3', '@"docs/my notes.md"'
+    ]);
+
+    // 单独一个词、另一个文件的一部分、网址和邮箱里的不算
+    assert.deepEqual(find('LICENSE 和 lib/src/a.js 和 src/a.jsx 和 src/a.js.map 和 src/a.js/x'), []);
+    assert.deepEqual(find('https://example.com/src/a.js 和 me@README.md 和 ../src/a.js'), []);
+    // 没有 bare 时只认写了 @ 的
+    assert.deepEqual(findReferences('src/a.js', files), []);
+});
+
+test('整段文字是不是一个文件', () => {
+    const files = new Set(['src/app/site.js', 'LICENSE', 'docs/my notes.md']);
+
+    assert.deepEqual(resolveReference('LICENSE', files), { path: 'LICENSE' });
+    assert.deepEqual(resolveReference('docs/my notes.md', files), { path: 'docs/my notes.md' });
+    assert.deepEqual(resolveReference('./src/app/site.js', files), { path: 'src/app/site.js' });
+    assert.deepEqual(resolveReference('src/app/site.js:12', files), { path: 'src/app/site.js', startLine: 12, endLine: 12 });
+    assert.deepEqual(resolveReference('src/app/site.js:12-18', files), { path: 'src/app/site.js', startLine: 12, endLine: 18 });
+    assert.deepEqual(resolveReference('src/app/site.js#L12-L18', files), { path: 'src/app/site.js', startLine: 12, endLine: 18 });
+    assert.deepEqual(resolveReference('docs/my notes.md#L4', files), { path: 'docs/my notes.md', startLine: 4, endLine: 4 });
+    assert.deepEqual(resolveReference('@src/app/site.js:3', files), { path: 'src/app/site.js', startLine: 3, endLine: 3 });
+    assert.deepEqual(resolveReference('@"docs/my notes.md":2-5', files), { path: 'docs/my notes.md', startLine: 2, endLine: 5 });
+    assert.deepEqual(resolveReference('src/app/site.js:0', files), { path: 'src/app/site.js' });
+
+    for (const text of ['', 'src/app', 'src/app/site.js 里', 'npm test src/app/site.js', 'javascript:alert(1)', 'a\nLICENSE']) {
+        assert.equal(resolveReference(text, files), null, text);
+    }
 });

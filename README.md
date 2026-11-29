@@ -7,7 +7,7 @@
 <p align="center">An ultralight coding agent in your browser</p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.17.0-f06b32" alt="Version 0.17.0"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.18.0-f06b32" alt="Version 0.18.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/dozybot001/Caret" alt="License"></a>
 </p>
 

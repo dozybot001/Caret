@@ -37,5 +37,14 @@ test('Markdown 链接只允许 http、https 和 mailto', () => {
     assert.equal(parseInline('[官网](https://tenonai.cn/)')[0].href, 'https://tenonai.cn/');
     assert.equal(parseInline('[邮件](mailto:a@b.c)')[0].href, 'mailto:a@b.c');
     assert.equal(parseInline('[维基](https://a.org/b_(c))')[0].href, 'https://a.org/b_(c)');
-    assert.deepEqual(parseInline('[点我](javascript:alert(1))'), [{ type: 'text', text: '点我' }]);
+});
+
+test('地址不是网址的 Markdown 链接不成为链接，地址留给对话界面判断是不是文件', () => {
+    assert.deepEqual(parseInline('[点我](javascript:alert(1))'), [
+        { type: 'file', target: 'javascript:alert(1)', children: [{ type: 'text', text: '点我' }] }
+    ]);
+    assert.deepEqual(parseInline('见 [`site.js`](src/app/site.js#L12)'), [
+        { type: 'text', text: '见 ' },
+        { type: 'file', target: 'src/app/site.js#L12', children: [{ type: 'code', text: 'site.js' }] }
+    ]);
 });

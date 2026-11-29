@@ -7,7 +7,7 @@
 
 import { t, onLanguageChange } from '../i18n/index.js';
 import { renderMarkdown } from './markdown.js';
-import { findReferences } from './mentions.js';
+import { findReferences, resolveReference } from './mentions.js';
 
 /** 离底部小于这个距离时继续跟随最新内容 */
 const STICK_DISTANCE = 8;
@@ -21,6 +21,15 @@ const ROW_CLASS = {
     applied: 'chat-applied',
     error: 'chat-error'
 };
+
+/** Markdown 链接的地址可能做过 URL 编码，解不开就照原样用 */
+function decodePath(target) {
+    try {
+        return decodeURI(target);
+    } catch {
+        return target;
+    }
+}
 
 function createElement(tag, className, text) {
     const element = document.createElement(tag);
@@ -48,7 +57,8 @@ export class ChatUI {
         this.contextUsage = 0;
         this.onFileClick = null; // 点击改动步骤时调用 (filePath) => void
         this.knownFiles = null; // 返回能点开的文件路径 () => string[]
-        this.onReferenceClick = null; // 点击用户消息里的引用时调用 ({path, startLine, endLine}) => void
+        this.onReferenceClick = null; // 点击对话里的文件引用时调用 ({path, startLine, endLine}) => void
+        this._files = null; // 能点开的文件，回复每收到一段都会重画，所以存一份
 
         this.rows = [];
         this.status = null;
@@ -116,10 +126,16 @@ export class ChatUI {
         const { data, element } = row;
         switch (data.type) {
             case 'user':
-                this._drawMessage(row, content => this._drawUserText(content, data.text));
+                this._drawMessage(row, (content) => {
+                    content.textContent = data.text;
+                    this._linkReferences(content);
+                });
                 break;
             case 'reply':
-                this._drawMessage(row, content => renderMarkdown(content, data.text));
+                this._drawMessage(row, (content) => {
+                    renderMarkdown(content, data.text);
+                    this._linkReferences(content, { bare: true });
+                });
                 break;
             case 'step':
                 this._drawStep(element, data);
@@ -156,31 +172,65 @@ export class ChatUI {
     }
 
     /**
-     * 绘制用户消息。指向已知文件的引用可以点开，其余照原样显示
+     * 把消息里指向已知文件的写法变成能点开的引用，其余照原样显示。
+     * 认 @路径、整段是路径的行内代码和地址是文件的 Markdown 链接，代码块里的不动
      * @private
      * @param {HTMLElement} content - 消息内容
-     * @param {string} text - 消息文本
+     * @param {Object} options - 选项
+     * @param {boolean} options.bare - 正文里没写 @ 的路径也算，用在 Agent 的回复上
      */
-    _drawUserText(content, text) {
-        const references = text.includes('@') ? findReferences(text, new Set(this.knownFiles?.() ?? [])) : [];
-        const parts = [];
-        let position = 0;
-        for (const reference of references) {
-            const link = createElement('a', 'message-reference', text.slice(reference.start, reference.end));
-            link.href = '#';
-            link.addEventListener('click', (event) => {
-                event.preventDefault();
-                this.onReferenceClick?.(reference);
-            });
-            parts.push(text.slice(position, reference.start), link);
-            position = reference.end;
+    _linkReferences(content, { bare = false } = {}) {
+        const files = this._files ||= new Set(this.knownFiles?.() ?? []);
+        if (files.size === 0) return;
+
+        for (const element of content.querySelectorAll('[data-file], code.inline-code')) {
+            if (element.closest('a')) continue;
+            const { file } = element.dataset;
+            const reference = resolveReference(file === undefined ? element.textContent : decodePath(file), files);
+            if (!reference) continue;
+            const link = this._createReference(reference);
+            element.replaceWith(link);
+            link.append(element);
         }
-        content.replaceChildren(...parts, text.slice(position));
+
+        const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
+        const texts = [];
+        while (walker.nextNode()) {
+            if (!walker.currentNode.parentElement.closest('a, pre, code')) texts.push(walker.currentNode);
+        }
+        for (const node of texts) {
+            const text = node.data;
+            const parts = [];
+            let position = 0;
+            for (const reference of findReferences(text, files, { bare })) {
+                parts.push(text.slice(position, reference.start), this._createReference(reference, text.slice(reference.start, reference.end)));
+                position = reference.end;
+            }
+            if (position > 0) node.replaceWith(...parts, text.slice(position));
+        }
     }
 
-    /** 已知的文件变了，重新判断用户消息里哪些引用能点开 */
+    /**
+     * 创建一个点了会打开文件的引用
+     * @private
+     * @param {{path: string, startLine?: number, endLine?: number}} reference - 引用
+     * @param {string} text - 显示的文字
+     * @returns {HTMLAnchorElement}
+     */
+    _createReference({ path, startLine, endLine }, text = '') {
+        const link = createElement('a', 'message-reference', text);
+        link.href = '#';
+        link.addEventListener('click', (event) => {
+            event.preventDefault();
+            this.onReferenceClick?.({ path, startLine, endLine });
+        });
+        return link;
+    }
+
+    /** 已知的文件变了，重新判断对话里哪些引用能点开 */
     refreshReferences() {
-        this.rows.filter(row => row.data.type === 'user').forEach(row => this._draw(row));
+        this._files = null;
+        this.rows.filter(row => row.data.type === 'user' || row.data.type === 'reply').forEach(row => this._draw(row));
     }
 
     _drawCopyButton({ copyButton, isCopied }) {
@@ -276,6 +326,7 @@ export class ChatUI {
      */
     addUserMessage(text) {
         this.stickToBottom = true;
+        this._files = null;
         this._addRow({ type: 'user', text });
     }
 
@@ -408,6 +459,7 @@ export class ChatUI {
     clear() {
         this.rows.forEach(row => row.element.remove());
         this.rows = [];
+        this._files = null;
         this.stickToBottom = true;
         this.setStatus(null);
         this.updatePlaceholder();

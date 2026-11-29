@@ -158,17 +158,46 @@ export function completeMention(value, start, caret, path) {
 
 /** 消息里的引用：@ 后面是引号里的路径，或者一串没有空白的字符 */
 const REFERENCE = /(^|[^\w.+-])@(?:"([^"\n]+)"|([^\s@"]+))/g;
+/** 没写 @ 的路径：从字母、数字、下划线或点开始，前面不是能出现在路径里的字符 */
+const BARE = /(^|[^\w@./+-])([\w.][^\s@"]*)/g;
 const LINES = /:(\d+)(?:-(\d+))?/y;
+/** 整段是一个文件：src/a.js、./src/a.js:12-18，或者 Markdown 链接里的 src/a.js#L12-L18 */
+const WHOLE = /^(?:\.\/)?(.+?)(?:(?:#L|:)(\d+)(?:-L?(\d+))?)?$/;
 
 /**
- * 找出消息里指向已知文件的引用
+ * 行号从 1 开始，范围写反了按一行算
+ * @returns {{startLine: number, endLine: number}|null}
+ */
+function lineRange(first, last) {
+    const startLine = Number(first);
+    return startLine > 0 ? { startLine, endLine: Math.max(startLine, Number(last || first)) } : null;
+}
+
+/**
+ * 找出文字里指向已知文件的引用
  * @param {string} text - 消息内容
  * @param {Set<string>} files - 已知的文件路径
- * @returns {Array<{start: number, end: number, path: string, startLine?: number, endLine?: number}>} 引用在消息里的位置、路径和行号
+ * @param {Object} options - 选项
+ * @param {boolean} options.bare - 没写 @ 的路径也算。只认带目录或扩展名的，单独一个词多半只是碰巧和文件同名
+ * @returns {Array<{start: number, end: number, path: string, startLine?: number, endLine?: number}>} 引用在文字里的位置、路径和行号
  */
-export function findReferences(text, files) {
-    const references = [];
+export function findReferences(text, files, { bare = false } = {}) {
     let longest = -1;
+    // 中文里路径后面常常直接跟着别的字或标点，取能对上文件的最长一段
+    const knownPrefix = (run) => {
+        if (longest < 0) for (const file of files) longest = Math.max(longest, file.length);
+        let length = Math.min(run.length, longest);
+        while (length > 0 && !files.has(run.slice(0, length))) length--;
+        return run.slice(0, length);
+    };
+    const withLines = (reference) => {
+        LINES.lastIndex = reference.end;
+        const lines = LINES.exec(text);
+        const range = lines && lineRange(lines[1], lines[2]);
+        return range ? { ...reference, ...range, end: LINES.lastIndex } : reference;
+    };
+
+    const references = [];
     let match;
     REFERENCE.lastIndex = 0;
     while ((match = REFERENCE.exec(text))) {
@@ -176,26 +205,46 @@ export function findReferences(text, files) {
         const start = match.index + lead.length;
         // 下一个引用可能紧跟在后面，从 @ 之后接着找，认出引用后再跳到它的结尾
         REFERENCE.lastIndex = start + 1;
-        let path = quoted;
-        if (run !== undefined) {
-            // 中文里路径后面常常直接跟着别的字或标点，取能对上文件的最长一段
-            if (longest < 0) for (const file of files) longest = Math.max(longest, file.length);
-            let length = Math.min(run.length, longest);
-            while (length > 0 && !files.has(run.slice(0, length))) length--;
-            path = run.slice(0, length);
-        }
+        const path = quoted ?? knownPrefix(run);
         if (!path || !files.has(path)) continue;
-
-        const reference = { start, end: start + 1 + path.length + (run === undefined ? 2 : 0), path };
-        LINES.lastIndex = reference.end;
-        const lines = LINES.exec(text);
-        if (lines && Number(lines[1]) > 0) {
-            reference.startLine = Number(lines[1]);
-            reference.endLine = Math.max(reference.startLine, Number(lines[2] || lines[1]));
-            reference.end = LINES.lastIndex;
-        }
+        const reference = withLines({ start, end: start + 1 + path.length + (quoted ? 2 : 0), path });
         references.push(reference);
         REFERENCE.lastIndex = reference.end;
     }
-    return references;
+    if (!bare) return references;
+
+    const marked = [...references];
+    BARE.lastIndex = 0;
+    while ((match = BARE.exec(text))) {
+        const [, lead, run] = match;
+        const start = match.index + lead.length + (run.startsWith('./') ? 2 : 0);
+        BARE.lastIndex = match.index + lead.length + 1;
+        if (!/[/.]/.test(run)) continue;
+        const path = knownPrefix(text.slice(start, match.index + match[0].length));
+        if (!/[/.]/.test(path)) continue;
+        const end = start + path.length;
+        // 后面还接着路径的字符，说的是另一个文件：只认识 a.js 时，a.jsx 和 a.js.map 都不算
+        if (/^(?:[\w/-]|\.\w)/.test(text.slice(end, end + 2))) continue;
+        if (marked.some(reference => start < reference.end && end > reference.start)) continue;
+        const reference = withLines({ start, end, path });
+        references.push(reference);
+        BARE.lastIndex = reference.end;
+    }
+    return references.sort((a, b) => a.start - b.start);
+}
+
+/**
+ * 整段文字是不是一个指向已知文件的引用，用在回复的行内代码和 Markdown 链接的地址上
+ * @param {string} text - 文字
+ * @param {Set<string>} files - 已知的文件路径
+ * @returns {{path: string, startLine?: number, endLine?: number}|null}
+ */
+export function resolveReference(text, files) {
+    if (files.has(text)) return { path: text };
+    const [, path, first, last] = text.match(WHOLE) || [];
+    if (path && files.has(path)) return { path, ...(first && lineRange(first, last)) };
+    const [reference] = findReferences(text, files);
+    if (reference?.start !== 0 || reference.end !== text.length) return null;
+    const { start, end, ...target } = reference;
+    return target;
 }

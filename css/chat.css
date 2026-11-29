@@ -81,10 +81,11 @@
     opacity: 1;
 }
 
-/* 用户消息里能点开的文件引用 */
+/* 对话里能点开的文件引用 */
 .message-reference {
     color: var(--accent-text);
     text-decoration: none;
+    cursor: pointer;
 }
 
 .message-reference:hover {

@@ -57,6 +57,7 @@ export class AppController {
         /** 正在清除全部数据，刷新页面时不再提醒 */
         this.isLeaving = false;
         this.replyRow = null;
+        this.newFiles = ''; // 未写入的新文件，变了就重新判断对话里的引用
     }
 
     /**
@@ -302,6 +303,12 @@ export class AppController {
             this.review.ui.render(changes);
             this.review.setLocked(this.agent.running);
             this.fileTreeUI.setChangedPaths(changes.map(change => change.path));
+            // Agent 新建的文件还没写入磁盘，对话里提到它的地方这时才点得开
+            const newFiles = changes.filter(change => change.isNew).map(change => change.path).join('\n');
+            if (newFiles !== this.newFiles) {
+                this.newFiles = newFiles;
+                this.chatUI.refreshReferences();
+            }
         };
         editor.onFileSaved = () => this.fileHandlers.refreshGit();
         editor.onEmptyChange = (isEmpty) => {
