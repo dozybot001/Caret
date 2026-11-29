@@ -176,7 +176,16 @@ if curl -s -m 10 -o /dev/null -w '%{redirect_url}' "http://$DOMAIN/" | grep -q w
 fi
 
 WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
+# 到服务器的链路不稳，每一步都新建连接时容易半路断开，所以整次发布共用一条连接。
+# 先连上再动手：这时服务器上什么都还没改，连不上可以直接重试
+SSH_OPTIONS+=(-o ControlMaster=auto -o ControlPath="$WORK/ssh" -o ControlPersist=600 -o ServerAliveInterval=15)
+SSH=(ssh "${SSH_OPTIONS[@]}" "$SERVER")
+trap 'ssh "${SSH_OPTIONS[@]}" -O exit "$SERVER" 2>/dev/null || true; rm -rf "$WORK"' EXIT
+for attempt in 1 2 3 4 5; do
+    "${SSH[@]}" true && break
+    [ "$attempt" -lt 5 ] || { echo '连不上服务器，站点没有变化' >&2; exit 1; }
+    sleep 30
+done
 git archive --format=tar "$SHA" "${FILES[@]}" | gzip -n > "$WORK/site.tar.gz"
 DIGEST=$(shasum -a 256 "$WORK/site.tar.gz" | cut -d' ' -f1)
 sed "s#__DOMAIN__#$DOMAIN#g" deploy/caret.Caddyfile > "$WORK/caret.Caddyfile"
