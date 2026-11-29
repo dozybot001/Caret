@@ -90,6 +90,50 @@ test('工具调用完整时，即使到达输出上限也照常执行', async ()
     assert.equal(requests[1].messages.at(-1).content, 'x\n');
 });
 
+test('一次运行的用量是各次请求相加，数字来自模型服务', async () => {
+    const ws = workspace({ 'a.js': 'x\n' });
+    scriptedModel([
+        { tool: 'read', args: { path: 'a.js' }, usage: { prompt_tokens: 900, completion_tokens: 20 } },
+        { text: '好', usage: { prompt_tokens: 1100, completion_tokens: 40, prompt_tokens_details: { cached_tokens: 900 } } },
+        { text: '好' }
+    ]);
+    const agent = new Agent(ws, connection, {});
+    assert.equal(agent.runUsage, null);
+    await agent.send('读');
+    assert.deepEqual(agent.runUsage, { input: 2000, output: 60, cached: 900, partial: false });
+
+    // 模型服务不返回用量时不显示，不自己估算
+    await agent.send('再来');
+    assert.equal(agent.runUsage, null);
+});
+
+test('请求被停止时拿不到它的用量，已经拿到的照常统计并标明不完整', async () => {
+    const ws = workspace({ 'a.js': 'x\n' });
+    let agent;
+    let count = 0;
+    globalThis.fetch = async (url, options) => {
+        if (++count === 2) {
+            agent.stop();
+            options.signal.throwIfAborted();
+        }
+        const delta = { tool_calls: [{ index: 0, id: 'one', function: { name: 'read', arguments: '{"path":"a.js"}' } }] };
+        const usage = { prompt_tokens: 500, completion_tokens: 10 };
+        return new Response(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\ndata: ${JSON.stringify({ choices: [], usage })}\n\ndata: [DONE]\n\n`);
+    };
+    agent = new Agent(ws, connection, {});
+    assert.equal(await agent.send('读'), 'stopped');
+    assert.deepEqual(agent.runUsage, { input: 500, output: 10, cached: 0, partial: true });
+});
+
+test('被模型服务拒绝的请求不算没拿到用量', async () => {
+    scriptedModel([{ status: 401, message: 'bad key' }, { text: '好', usage: { prompt_tokens: 300, completion_tokens: 5 } }]);
+    const agent = new Agent(workspace(), connection, {});
+    await assert.rejects(agent.send('改'));
+    assert.equal(agent.runUsage, null);
+    await agent.resume();
+    assert.deepEqual(agent.runUsage, { input: 300, output: 5, cached: 0, partial: false });
+});
+
 test('模型服务报错时保留上下文，可以重试', async () => {
     const ws = workspace();
     scriptedModel([{ status: 401, message: 'bad key' }, { text: '好' }]);

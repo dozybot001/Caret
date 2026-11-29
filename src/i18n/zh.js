@@ -60,6 +60,7 @@ export const zh = {
     'chat.thinking': '思考中',
     'chat.generating': '正在生成改动',
     'chat.finished': seconds => `完成，用时 ${seconds} 秒`,
+    'chat.usage': ({ input, output, cached, partial }) => `输入 ${input}${cached ? `（缓存 ${cached}）` : ''}，输出 ${output} token${partial ? '。有请求没有返回用量，实际更多' : ''}`,
     'chat.stopped': '已停止，已经做出的改动还在',
     'chat.truncated': '回复到达了模型的输出上限，后面的内容没有生成。可以发送“继续”让 Agent 接着写。',
     'chat.filtered': '模型服务拦截了这次回复，后面的内容没有生成。',

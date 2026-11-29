@@ -14,6 +14,8 @@ const RETRYABLE_STATUS = new Set([408, 429, 500, 502, 503, 504, 529]);
 const RETRY_DELAYS = [1500, 4000];
 /** 服务商要求等待超过这么久时不自动重试，交给用户手动重试 */
 const RETRY_AFTER_LIMIT = 30000;
+/** 不认识 stream_options 的服务，这次打开页面期间不再带这个参数 */
+const WITHOUT_USAGE_OPTION = new Set();
 
 /**
  * 判断错误是否因为上下文超出了模型上限
@@ -104,20 +106,39 @@ export async function* readEvents(body) {
 }
 
 /**
+ * 读取服务商返回的用量。命中缓存的输入各家放的位置不一样：OpenAI、Qwen 和 OpenRouter 在
+ * prompt_tokens_details 里，DeepSeek 是 prompt_cache_hit_tokens，Kimi 直接放在 usage 里
+ * @param {Object} usage - 响应里的 usage
+ * @returns {{input: number, output: number, cached: number}|null} 没有用量时返回 null
+ */
+export function readUsage(usage) {
+    if (!Number.isFinite(usage?.prompt_tokens) && !Number.isFinite(usage?.completion_tokens)) return null;
+    const cached = usage.prompt_tokens_details?.cached_tokens ?? usage.prompt_cache_hit_tokens ?? usage.cached_tokens;
+    return {
+        input: usage.prompt_tokens || 0,
+        output: usage.completion_tokens || 0,
+        cached: Number.isFinite(cached) ? cached : 0
+    };
+}
+
+/**
  * 合并一轮流式响应，得到完整的 assistant 消息
  * @param {AsyncIterable<Object>} events - 数据块
  * @param {Object} handlers - 进度回调：onText(fullText)、onThinking()、onToolCall()
- * @returns {Promise<{message: Object, finishReason: string}>} assistant 消息和模型结束回复的原因
+ * @returns {Promise<{message: Object, finishReason: string, usage: Object|null}>} assistant 消息、模型结束回复的原因和这次请求的用量
  */
 export async function collectMessage(events, { onText, onThinking, onToolCall } = {}) {
     const message = { role: 'assistant', content: '' };
     const calls = [];
     let reasoning = '';
     let finishReason = '';
+    let usage = null;
 
     for await (const event of events) {
         if (event.error) throw new Error(event.error.message || 'Model error');
         const choice = event.choices?.[0];
+        // 用量在最后一个数据块里，这个数据块通常没有 choices；其他数据块的 usage 是 null
+        usage = readUsage(event.usage ?? choice?.usage) ?? usage;
         finishReason = choice?.finish_reason || finishReason;
         const delta = choice?.delta;
         if (!delta) continue;
@@ -143,7 +164,7 @@ export async function collectMessage(events, { onText, onThinking, onToolCall } 
     if (toolCalls.length > 0) message.tool_calls = toolCalls;
     // DeepSeek 要求在后续请求里带回 reasoning_content
     if (reasoning) message.reasoning_content = reasoning;
-    return { message, finishReason };
+    return { message, finishReason, usage };
 }
 
 /**
@@ -152,10 +173,12 @@ export async function collectMessage(events, { onText, onThinking, onToolCall } 
  * @param {Array<Object>} messages - 消息列表
  * @param {AbortSignal} signal - 取消信号
  * @param {Object} handlers - 进度回调
- * @returns {Promise<{message: Object, finishReason: string}>} assistant 消息和模型结束回复的原因
+ * @returns {Promise<{message: Object, finishReason: string, usage: Object|null}>} assistant 消息、模型结束回复的原因和这次请求的用量
  */
 export async function requestCompletion(connection, messages, signal, handlers) {
-    for (let attempt = 0; ; attempt++) {
+    for (let attempt = 0; ;) {
+        // 流式响应默认不带用量，要用 stream_options 请求
+        const asksUsage = !WITHOUT_USAGE_OPTION.has(connection.url);
         const response = await fetch(endpoint(connection.url, '/chat/completions'), {
             method: 'POST',
             headers: headers(connection.key),
@@ -164,6 +187,7 @@ export async function requestCompletion(connection, messages, signal, handlers) 
                 messages,
                 tools: TOOL_SCHEMAS,
                 stream: true,
+                ...(asksUsage ? { stream_options: { include_usage: true } } : {}),
                 ...(connection.effort ? { reasoning_effort: connection.effort } : {})
             }),
             signal
@@ -171,8 +195,13 @@ export async function requestCompletion(connection, messages, signal, handlers) 
         if (response.ok) return collectMessage(readEvents(response.body), handlers);
 
         const error = await responseError(response);
+        // 有的兼容服务不认识这个参数，整个请求都拒绝。去掉后马上再试，只是看不到用量
+        if (asksUsage && [400, 422].includes(response.status) && /stream_options|include_usage/.test(error.message)) {
+            WITHOUT_USAGE_OPTION.add(connection.url);
+            continue;
+        }
         if (!RETRYABLE_STATUS.has(response.status) || attempt >= RETRY_DELAYS.length) throw error;
-        const delay = retryDelay(response.headers.get('retry-after'), RETRY_DELAYS[attempt]);
+        const delay = retryDelay(response.headers.get('retry-after'), RETRY_DELAYS[attempt++]);
         if (delay === null) throw error;
         await wait(delay, signal);
     }

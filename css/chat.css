@@ -152,6 +152,11 @@
     margin: 6px 0;
 }
 
+/* 连着的说明靠近一些，例如用时和用量 */
+.chat-note + .chat-note {
+    margin-top: 0;
+}
+
 .chat-applied,
 .chat-error {
     display: flex;

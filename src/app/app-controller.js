@@ -22,6 +22,7 @@ import { SessionHistory } from '../chat/history.js';
 import { PromptRecall } from '../chat/prompt-recall.js';
 import { Review } from '../chat/review.js';
 import { describeError, RUN_NOTES } from '../chat/run-messages.js';
+import { usageNote } from '../chat/usage.js';
 import { applyMonacoTheme } from '../editor/monaco.js';
 import { FileHandlers } from '../file-tree/file-handlers.js';
 import { FileTreeUI } from '../file-tree/file-tree-ui.js';
@@ -306,7 +307,10 @@ export class AppController {
                 const seconds = Math.max(1, Math.round((performance.now() - startedAt) / 1000));
                 this.chatUI.addNote('chat.finished', seconds);
             }
+            this._noteUsage();
         } catch (error) {
+            // 出错前已经花掉的也算；重试按钮留在最后
+            this._noteUsage();
             const describe = describeError(error);
             const canRetry = !error.code;
             this.chatUI.addError(describe, canRetry ? () => this.run(() => this.agent.resume()) : null);
@@ -325,6 +329,15 @@ export class AppController {
             await this.history.flush();
             await this.conversations.refresh();
         }
+    }
+
+    /**
+     * 显示这次运行用了多少 token。模型服务没有返回用量时不显示
+     * @private
+     */
+    _noteUsage() {
+        const usage = this.agent.runUsage;
+        if (usage) this.chatUI.addNote('chat.usage', usageNote(usage));
     }
 
     /**

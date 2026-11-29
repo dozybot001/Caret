@@ -7,7 +7,7 @@
 <p align="center">极轻量的浏览器 Coding Agent</p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.15.0-f06b32" alt="版本 0.15.0"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.16.0-f06b32" alt="版本 0.16.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/dozybot001/Caret" alt="许可证"></a>
 </p>
 
@@ -38,7 +38,7 @@ Caret 运行在浏览器里，不用安装，也不用账号。打开一个本�
 - **三个工具，没有 bash**：Agent 只有 `read`、`write`、`edit`，Caret 不执行命令、不运行测试，也不写入 `.git`。
 - **先看 diff，再写磁盘**：改动先留在 Monaco 编辑器里，可以逐处撤回，由你写入；写入和撤销前都检查文件有没有被其他程序改过。
 - **没有隐藏的记忆**：项目规则就是 `AGENTS.md` 和 `CLAUDE.md`，新规则是多出的一行，和其他 diff 一样由你审阅。
-- **用你自己的模型和 Key**：内置 DeepSeek、Kimi、Qwen、OpenAI、OpenRouter，也能填 OpenAI 兼容地址，模型列表和推理档位来自服务商的 `/models` 接口。
+- **用你自己的模型和 Key**：内置 DeepSeek、Kimi、Qwen、OpenAI、OpenRouter，也能填 OpenAI 兼容地址，模型列表和推理档位来自服务商的 `/models` 接口。每次运行结束显示服务商返回的 token 用量。
 - **上下文很小**：系统提示词和工具定义约 700 token，压缩时清理较早的工具结果，不调用模型写摘要。
 
 ## 截图

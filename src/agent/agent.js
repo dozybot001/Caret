@@ -72,6 +72,7 @@ export class Agent {
         this.messages = [];
         this.pendingNotes = [];
         this.controller = null;
+        this._usage = null;
     }
 
     get running() {
@@ -85,6 +86,17 @@ export class Agent {
     /** @returns {number} 上下文占压缩线的比例，0 到 99 */
     get contextUsage() {
         return Math.min(99, Math.floor(this._contextTokens() / this.preferences.contextLimit * 100));
+    }
+
+    /**
+     * 最近一次运行用掉的 token，数字来自模型服务。一次运行要请求模型多次，每次都重新发送上下文，这里是各次相加
+     * @returns {{input: number, output: number, cached: number, partial: boolean}|null} 模型服务没有返回用量时为 null；
+     * partial 表示有请求没拿到用量，实际比这里多
+     */
+    get runUsage() {
+        if (!this._usage?.reported) return null;
+        const { input, output, cached, missing } = this._usage;
+        return { input, output, cached, partial: missing > 0 };
     }
 
     /** 开始新任务，清空上下文 */
@@ -134,6 +146,7 @@ export class Agent {
     async resume() {
         this.controller = new AbortController();
         const { signal } = this.controller;
+        this._usage = { input: 0, output: 0, cached: 0, reported: 0, missing: 0 };
         try {
             await this.workspace.refresh();
             const system = await this._systemPrompt();
@@ -240,14 +253,34 @@ export class Agent {
         }
     }
 
-    _request(system, signal) {
+    async _request(system, signal) {
         const messages = [{ role: 'system', content: system }, ...this.messages];
         this.events.onThinking?.();
-        return requestCompletion(this.getConnection(), messages, signal, {
-            onText: text => this.events.onText?.(text),
-            onThinking: () => this.events.onThinking?.(),
-            onToolCall: () => this.events.onToolCall?.()
-        });
+        try {
+            const reply = await requestCompletion(this.getConnection(), messages, signal, {
+                onText: text => this.events.onText?.(text),
+                onThinking: () => this.events.onThinking?.(),
+                onToolCall: () => this.events.onToolCall?.()
+            });
+            this._countUsage(reply.usage);
+            return reply;
+        } catch (error) {
+            // 被停止或中途断开的请求可能已经计费，但拿不到用量；被模型服务拒绝的请求不算
+            if (!error.status) this._countUsage(null);
+            throw error;
+        }
+    }
+
+    _countUsage(usage) {
+        const total = this._usage;
+        if (!usage) {
+            total.missing++;
+            return;
+        }
+        total.reported++;
+        total.input += usage.input;
+        total.output += usage.output;
+        total.cached += usage.cached;
     }
 
     async _runTools(calls, signal) {

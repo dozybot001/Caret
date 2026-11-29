@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { collectMessage, isContextError, listModels, readEvents, retryDelay } from '../src/agent/model.js';
+import { collectMessage, isContextError, listModels, readEvents, readUsage, requestCompletion, retryDelay } from '../src/agent/model.js';
 
 test('流式响应合并文本、分片的工具调用和 reasoning_content', async () => {
     const lines = [
@@ -27,6 +27,59 @@ test('流式响应合并文本、分片的工具调用和 reasoning_content', as
     assert.equal(message.content, '好');
     assert.equal(message.reasoning_content, '想一想');
     assert.deepEqual(message.tool_calls, [{ id: 'call_1', type: 'function', function: { name: 'read', arguments: '{"path":"a"}' } }]);
+});
+
+test('用量在最后一个没有 choices 的数据块里，其他数据块的 null 不会把它冲掉', async () => {
+    async function* events() {
+        yield { choices: [{ delta: { content: '好' } }], usage: null };
+        yield { choices: [], usage: { prompt_tokens: 1200, completion_tokens: 30, prompt_tokens_details: { cached_tokens: 1000 } } };
+        yield { choices: [{ delta: {} }], usage: null };
+    }
+    assert.deepEqual((await collectMessage(events())).usage, { input: 1200, output: 30, cached: 1000 });
+
+    async function* silent() {
+        yield { choices: [{ delta: { content: '好' } }] };
+    }
+    assert.equal((await collectMessage(silent())).usage, null);
+});
+
+test('命中缓存的输入按各家的写法读取', () => {
+    assert.deepEqual(readUsage({ prompt_tokens: 10, completion_tokens: 2 }), { input: 10, output: 2, cached: 0 });
+    assert.deepEqual(readUsage({ prompt_tokens: 10, completion_tokens: 2, prompt_cache_hit_tokens: 8, prompt_cache_miss_tokens: 2 }), { input: 10, output: 2, cached: 8 });
+    assert.deepEqual(readUsage({ prompt_tokens: 10, completion_tokens: 2, cached_tokens: 6 }), { input: 10, output: 2, cached: 6 });
+    assert.deepEqual(readUsage({ prompt_tokens: 10, completion_tokens: 2, prompt_tokens_details: { cached_tokens: 4 }, cached_tokens: 6 }), { input: 10, output: 2, cached: 4 });
+    assert.equal(readUsage(null), null);
+    assert.equal(readUsage({}), null);
+});
+
+test('请求流式响应带上用量；服务不认识这个参数时去掉再试，之后不再带', async () => {
+    const bodies = [];
+    const reply = () => new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: '好' } }] })}\n\ndata: [DONE]\n\n`);
+    const connect = url => ({ url, key: 'test', model: 'm' });
+    const { signal } = new AbortController();
+
+    globalThis.fetch = async (url, options) => {
+        bodies.push(JSON.parse(options.body));
+        return reply();
+    };
+    await requestCompletion(connect('https://known.test/v1'), [], signal);
+    assert.deepEqual(bodies[0].stream_options, { include_usage: true });
+
+    bodies.length = 0;
+    globalThis.fetch = async (url, options) => {
+        const body = JSON.parse(options.body);
+        bodies.push(body);
+        if (!body.stream_options) return reply();
+        return new Response(JSON.stringify({ detail: [{ loc: ['body', 'stream_options'], msg: 'Extra inputs are not permitted' }] }), { status: 422 });
+    };
+    const strict = connect('https://strict.test/v1');
+    assert.equal((await requestCompletion(strict, [], signal)).message.content, '好');
+    await requestCompletion(strict, [], signal);
+    assert.deepEqual(bodies.map(body => 'stream_options' in body), [true, false, false]);
+
+    // 别的 400 照常报错
+    globalThis.fetch = async () => new Response(JSON.stringify({ error: { message: 'Invalid model' } }), { status: 400 });
+    await assert.rejects(requestCompletion(connect('https://known.test/v1'), [], signal), error => error.status === 400);
 });
 
 test('识别上下文超限错误', () => {

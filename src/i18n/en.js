@@ -60,6 +60,7 @@ export const en = {
     'chat.thinking': 'Thinking',
     'chat.generating': 'Writing changes',
     'chat.finished': seconds => `Done in ${seconds}s`,
+    'chat.usage': ({ input, output, cached, partial }) => `Tokens: ${input} in${cached ? ` (${cached} cached)` : ''}, ${output} out${partial ? '. Some requests reported no usage, so the real total is higher' : ''}`,
     'chat.stopped': 'Stopped. The changes made so far are still here.',
     'chat.truncated': 'The reply reached the model\'s output limit, so the rest was not generated. Send "continue" to let the Agent carry on.',
     'chat.filtered': 'The model service blocked this reply, so the rest was not generated.',

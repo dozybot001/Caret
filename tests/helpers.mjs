@@ -28,7 +28,8 @@ export function scriptedModel(replies) {
             ? { tool_calls: [{ index: 0, id: `call_${requests.length}`, function: { name: reply.tool, arguments: reply.raw ?? JSON.stringify(reply.args) } }] }
             : { content: reply.text };
         const finish = reply.finish ? `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: reply.finish }] })}\n\n` : '';
-        return new Response(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\n${finish}data: [DONE]\n\n`);
+        const usage = reply.usage ? `data: ${JSON.stringify({ choices: [], usage: reply.usage })}\n\n` : '';
+        return new Response(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\n${finish}${usage}data: [DONE]\n\n`);
     };
     return requests;
 }
