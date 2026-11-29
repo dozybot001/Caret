@@ -33,6 +33,7 @@ export class EditorViews {
 
         this.onFontSizeChange = null; // 快捷键改变字号时调用
         this.onRevert = null; // 撤回一处改动时调用，参数是这处改动和全部改动（Monaco 的行级改动）
+        this.onReference = null; // 引用选中的位置时调用，参数是 Monaco 的选区
         /** Agent 运行时不能撤回，和放弃文件一样 */
         this.revertEnabled = true;
         this._revertMarks = null;
@@ -72,6 +73,8 @@ export class EditorViews {
 
         this._bindCommands(this.standard);
         this._bindCommands(this.diff.getModifiedEditor());
+        this._bindReference(this.standard);
+        this._bindReference(this.diff.getModifiedEditor());
         this._bindRevert(this.diff.getModifiedEditor());
 
         new ResizeObserver(() => {
@@ -104,6 +107,25 @@ export class EditorViews {
         shortcut(KeyCode.NumpadSubtract, () => this._changeFontSize(this.fontSize - 1));
         shortcut(KeyCode.Digit0, () => this._changeFontSize(RESET_FONT_SIZE));
         shortcut(KeyCode.Numpad0, () => this._changeFontSize(RESET_FONT_SIZE));
+    }
+
+    /**
+     * 把选中的位置引用到输入框，在右键菜单的最前面。快捷键原本是 Monaco 的「选中整行」
+     * @private
+     * @param {Object} editor - Monaco 编辑器
+     */
+    _bindReference(editor) {
+        editor.addAction({
+            id: 'caret.reference',
+            label: t('editor.reference'),
+            keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyL],
+            contextMenuGroupId: 'navigation',
+            contextMenuOrder: 0,
+            run: () => {
+                const selection = editor.getSelection();
+                if (selection) this.onReference?.(selection);
+            }
+        });
     }
 
     /**

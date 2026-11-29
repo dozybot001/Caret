@@ -69,6 +69,7 @@ export class AppController {
         this._bindEditor();
         this.composer = new Composer(this, {
             input: document.getElementById('chat-input'),
+            mentionList: document.getElementById('mention-menu'),
             sendButton: document.getElementById('btn-send-chat'),
             modelButton: document.getElementById('btn-model'),
             effortButton: document.getElementById('btn-effort')
@@ -278,6 +279,7 @@ export class AppController {
         editor.onUserNavigate = () => {
             this.workspace.follow = false;
         };
+        editor.onReference = (path, selection) => this.composer.addReference(path, selection);
 
         onThemeChange(applyMonacoTheme);
     }

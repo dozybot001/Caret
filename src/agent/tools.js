@@ -106,6 +106,28 @@ export function normalizePath(path) {
     return parts.join('/') || '.';
 }
 
+/** 用户消息里的引用写成「@路径:行号」，例如 @src/app/site.js:12-18 */
+const REFERENCE = /^@?(.*?)(?::(\d+)(?:-(\d+))?)?$/;
+
+/**
+ * 找到模型要用的路径。模型有时把引用原样当成路径，这个路径不存在而去掉 @ 和行号后存在时，用后者
+ * @param {Object} workspace - 工作区
+ * @param {string} path - 模型给出的路径
+ * @returns {{target: string, offset?: number, limit?: number}} 规范化的路径，以及引用里的行号范围
+ */
+function locate(workspace, path) {
+    const target = normalizePath(path);
+    const paths = workspace.paths();
+    const exists = candidate => candidate === '.' || paths.includes(candidate) || workspace.isDirectory(candidate);
+    if (exists(target)) return { target };
+
+    const [, cleaned, first, last] = target.match(REFERENCE);
+    if (!cleaned || cleaned === target || !exists(cleaned)) return { target };
+    if (!first) return { target: cleaned };
+    const offset = Number(first);
+    return { target: cleaned, offset, limit: Math.max(1, Number(last || first) - offset + 1) };
+}
+
 /**
  * 在文本中替换一段内容。默认要求唯一匹配，避免改错位置
  * @param {string} text - 原文（LF 换行）
@@ -255,7 +277,7 @@ function fileProblem(path, file) {
 }
 
 async function read(workspace, { path, pattern, offset, limit }) {
-    const target = normalizePath(path);
+    const { target, ...lines } = locate(workspace, path);
     const isDirectory = target === '.' || workspace.isDirectory(target);
     if (pattern) {
         return { ok: true, verb: 'search', target: pattern, output: await search(workspace, target, pattern, isDirectory) };
@@ -267,11 +289,13 @@ async function read(workspace, { path, pattern, offset, limit }) {
     const problem = fileProblem(target, file);
     if (problem) return failure('read', target, problem);
     if (!file) return failure('read', target, `File not found: ${target}`);
-    return { ok: true, verb: 'read', target, output: sliceLines(file.text, offset, limit) || '(empty file)' };
+    // 模型自己给了范围时，以它给的为准
+    const range = offset || limit ? { offset, limit } : lines;
+    return { ok: true, verb: 'read', target, output: sliceLines(file.text, range.offset, range.limit) || '(empty file)' };
 }
 
 async function write(workspace, { path, content }) {
-    const target = normalizePath(path);
+    const { target } = locate(workspace, path);
     if (typeof content !== 'string') return failure('write', target, 'content must be a string.');
     if (target === '.' || workspace.isDirectory(target)) return failure('write', target, `${target} is a directory.`);
     const file = SECRET_FILE.test(target) ? null : await workspace.getText(target);
@@ -287,7 +311,7 @@ async function write(workspace, { path, content }) {
 }
 
 async function edit(workspace, { path, old: oldText, new: newText, all }) {
-    const target = normalizePath(path);
+    const { target } = locate(workspace, path);
     if (typeof oldText !== 'string' || typeof newText !== 'string') return failure('edit', target, 'old and new must be strings.');
     const file = SECRET_FILE.test(target) ? null : await workspace.getText(target);
     const problem = fileProblem(target, file);

@@ -1,6 +1,7 @@
 /* 输入栏样式 - 定义输入框、模型菜单入口和上下文小圈 */
 /* 输入框：随内容增高 */
 #chat-input-area {
+    position: relative;
     display: flex;
     flex-direction: column;
     flex-shrink: 0;
@@ -27,6 +28,39 @@
 
 #chat-input::placeholder {
     color: var(--text-5);
+}
+
+/* 打 @ 时的文件列表：贴在输入框上方，选项的样式和下拉菜单一样 */
+#mention-menu {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    max-height: min(320px, 50dvh);
+    padding: 4px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background-color: var(--bg-3);
+    box-shadow: var(--popup-shadow);
+    cursor: default;
+}
+
+#mention-menu[hidden] {
+    display: none;
+}
+
+/* 这里选中的是键盘所在的一项，不是当前值 */
+#mention-menu .select-option[aria-selected="true"] {
+    background-color: var(--bg-5);
+    color: var(--text-1);
+    font-weight: inherit;
+}
+
+.mention-directory {
+    color: var(--text-4);
 }
 
 .chat-input-foot {

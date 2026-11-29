@@ -7,7 +7,7 @@
 <p align="center">An ultralight coding agent in your browser</p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.14.1-f06b32" alt="Version 0.14.1"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.15.0-f06b32" alt="Version 0.15.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/dozybot001/Caret" alt="License"></a>
 </p>
 
@@ -28,7 +28,7 @@ You need desktop Chrome or Edge, and an API key for a model service.
 
 1. Open <https://caret.tenonai.cn/>
 2. Choose a model service in Settings and enter your API key
-3. Open or drop a folder, and describe the change
+3. Open or drop a folder, and describe the change. Type `@` to point at a file, or select code and press `Ctrl/Cmd+L` to point at those lines
 4. Read the diff, then click Apply or press `Ctrl/Cmd+Enter`. You can undo an apply
 
 Other browsers cannot access local folders (the File System Access API), which is also why Caret has no mobile app. To run it locally, see [CONTRIBUTING.md](CONTRIBUTING.md).

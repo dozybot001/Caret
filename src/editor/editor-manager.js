@@ -27,6 +27,7 @@ export class EditorManager {
         this.onFileSaved = null; // 文件保存到磁盘后回调
         this.onEmptyChange = null; // 是否没有打开的标签页
         this.onUserNavigate = null; // 用户手动切换标签页
+        this.onReference = null; // 把当前文件里选中的位置引用到输入框，参数是路径和 Monaco 的选区
 
         // 存储实例（用于持久化标签页状态）
         this.store = null;
@@ -39,6 +40,7 @@ export class EditorManager {
         /** 未写入的改动 */
         this.changes = new PendingChanges(this);
         this.views.onRevert = (change, changes) => this.changes.revert(this.currentTabId, change, changes);
+        this.views.onReference = selection => this.onReference?.(this.currentTabId, selection);
         /** 标签页的保存和恢复 */
         this.tabState = new TabState(this);
         this.tabBar = new TabBar(tabsContainer, {

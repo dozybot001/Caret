@@ -136,7 +136,8 @@
                 <div id="changes-list"></div>
             </div>
             <form id="chat-input-area">
-                <textarea id="chat-input" rows="2"></textarea>
+                <div id="mention-menu" role="listbox" data-i18n-label="chat.mentionList" hidden></div>
+                <textarea id="chat-input" rows="2" aria-autocomplete="list" aria-controls="mention-menu"></textarea>
                 <div class="chat-input-foot">
                     <div class="chat-chips">
                         <button type="button" id="btn-model" class="chat-chip" aria-haspopup="listbox" aria-expanded="false" aria-controls="select-menu"><i class="codicon codicon-plug"></i><span></span><i class="codicon codicon-chevron-up"></i></button>

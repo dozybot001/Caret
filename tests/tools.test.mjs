@@ -99,6 +99,29 @@ test('路径限制在项目内', async () => {
     assert.equal((await run(workspace(), 'write', { path: '.intent/intents/a.json', content: '{}' })).ok, false);
 });
 
+test('模型把引用原样当成路径时，按引用的文件和行号处理', async () => {
+    const ws = workspace({ 'src/a.js': 'one\ntwo\nthree\nfour\n', '@types/x.d.ts': 'types', 'notes:1': 'literal' });
+    const read = await run(ws, 'read', { path: '@src/a.js:2-3' });
+    assert.equal(read.target, 'src/a.js');
+    assert.match(read.output, /^two\nthree\n\n\[Showing lines 2-3 of 5/);
+    assert.match((await run(ws, 'read', { path: 'src/a.js:4' })).output, /^four\n\n\[Showing lines 4-4/);
+    assert.equal((await run(ws, 'read', { path: '@src/a.js' })).output, 'one\ntwo\nthree\nfour\n');
+    assert.equal((await run(ws, 'read', { path: '@src/' })).output, 'a.js');
+    // 模型自己给了范围时，以它给的为准
+    assert.match((await run(ws, 'read', { path: '@src/a.js:2-3', offset: 1, limit: 1 })).output, /^one\n/);
+
+    assert.equal((await run(ws, 'edit', { path: '@src/a.js:2', old: 'two', new: '2' })).ok, true);
+    assert.match(ws.state.get('src/a.js'), /^one\n2\n/);
+
+    // 真有这个名字的文件时不改写路径
+    assert.equal((await run(ws, 'read', { path: '@types/x.d.ts' })).output, 'types');
+    assert.equal((await run(ws, 'read', { path: 'notes:1' })).output, 'literal');
+    // 去掉 @ 和行号后也不存在的，照原样报错或新建
+    assert.match((await run(ws, 'read', { path: '@src/missing.js:3' })).output, /File not found: @src\/missing\.js:3/);
+    await run(ws, 'write', { path: '@new/file.js', content: 'x' });
+    assert.equal(ws.state.get('@new/file.js'), 'x');
+});
+
 test('write 新建文件，并保留原文件末尾换行的习惯', async () => {
     const ws = workspace({ 'a.txt': 'old\n' });
     assert.equal((await run(ws, 'write', { path: 'b/c.txt', content: 'new' })).verb, 'create');

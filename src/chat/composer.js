@@ -5,15 +5,29 @@
  */
 
 import { t } from '../i18n/index.js';
+import { MentionMenu } from './mention-menu.js';
+import { formatReference, insertReference, selectedLines } from './mentions.js';
 
 export class Composer {
     /**
      * @param {Object} app - 应用控制器
-     * @param {Object} elements - input、sendButton、modelButton、effortButton
+     * @param {Object} elements - input、mentionList、sendButton、modelButton、effortButton
      */
-    constructor(app, { input, sendButton, modelButton, effortButton }) {
+    constructor(app, { input, mentionList, sendButton, modelButton, effortButton }) {
         this.app = app;
         this.input = input;
+        /** 打 @ 时的文件列表 */
+        this.mentions = new MentionMenu(input, mentionList, {
+            paths: () => app.workspace.paths(),
+            refresh: async () => {
+                if (app.file.hasRoot()) await app.workspace.refresh();
+            },
+            preferred: () => {
+                const { tabs, currentTabId } = app.editor;
+                return [currentTabId, ...tabs.map(tab => tab.id).filter(id => id !== currentTabId)].filter(Boolean);
+            },
+            onPick: () => this._edited()
+        });
         this.sendButton = sendButton;
         this.modelButton = modelButton;
         this.effortButton = effortButton;
@@ -32,13 +46,11 @@ export class Composer {
             else this.submit();
         });
 
-        input.addEventListener('input', () => {
-            app.promptRecall.reset();
-            this.updateSendButton();
-        });
+        input.addEventListener('input', () => this._edited());
         input.addEventListener('keydown', (event) => {
             // 输入法组字时的按键不处理
             if (event.isComposing || event.keyCode === 229) return;
+            if (this.mentions.handleKey(event)) return;
             if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
                 this._recallPrompt(event);
                 return;
@@ -55,6 +67,28 @@ export class Composer {
             if (event.key === 'Escape' && app.agent.running && !app.settings.dialog.open) app.agent.stop();
         });
         this.updateSendButton();
+    }
+
+    /** 输入框内容变了：不再接着翻看提示词，发送按钮跟着更新 */
+    _edited() {
+        this.app.promptRecall.reset();
+        this.updateSendButton();
+    }
+
+    /**
+     * 把编辑器里选中的位置引用到输入框的光标处
+     * @param {string} path - 文件路径
+     * @param {Object} selection - Monaco 的选区
+     */
+    addReference(path, selection) {
+        const { input } = this;
+        const reference = formatReference(path, selectedLines(selection));
+        const { value, caret } = insertReference(input.value, input.selectionStart, input.selectionEnd, reference);
+        input.value = value;
+        this._edited();
+        this.app.chatPanel.classList.remove('collapsed');
+        input.focus();
+        input.setSelectionRange(caret, caret);
     }
 
     /**
