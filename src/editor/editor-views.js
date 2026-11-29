@@ -32,7 +32,7 @@ export class EditorViews {
         this.defaultFontFamily = '';
 
         this.onFontSizeChange = null; // 快捷键改变字号时调用
-        this.onRevert = null; // 撤回一处改动时调用，参数是 Monaco 的行级改动
+        this.onRevert = null; // 撤回一处改动时调用，参数是这处改动和全部改动（Monaco 的行级改动）
         /** Agent 运行时不能撤回，和放弃文件一样 */
         this.revertEnabled = true;
         this._revertMarks = null;
@@ -118,8 +118,7 @@ export class EditorViews {
 
         editor.onMouseDown(event => {
             if (event.target.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN) return;
-            const change = this._changeAt(event.target.position?.lineNumber);
-            if (change) this.onRevert?.(change);
+            this._revertAt(event.target.position?.lineNumber);
         });
         editor.addAction({
             id: 'caret.revertChange',
@@ -131,8 +130,7 @@ export class EditorViews {
                     window.notify?.alert(t('folder.releaseBusy'), { type: 'warning' });
                     return;
                 }
-                const change = this._changeAt(editor.getPosition()?.lineNumber);
-                if (change) this.onRevert?.(change);
+                this._revertAt(editor.getPosition()?.lineNumber);
             }
         });
     }
@@ -156,9 +154,10 @@ export class EditorViews {
         }));
     }
 
-    _changeAt(lineNumber) {
-        if (!lineNumber) return null;
-        return this._changes().find(({ line, last }) => lineNumber >= line && lineNumber <= last)?.change ?? null;
+    _revertAt(lineNumber) {
+        if (!lineNumber) return;
+        const change = this._changes().find(({ line, last }) => lineNumber >= line && lineNumber <= last)?.change;
+        if (change) this.onRevert?.(change, this.diff.getLineChanges());
     }
 
     _renderRevertMarks() {

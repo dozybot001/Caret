@@ -38,7 +38,7 @@ export class EditorManager {
         this.views = new EditorViews(editorContainer, () => this.saveCurrentTab());
         /** 未写入的改动 */
         this.changes = new PendingChanges(this);
-        this.views.onRevert = change => this.changes.revert(this.currentTabId, change);
+        this.views.onRevert = (change, changes) => this.changes.revert(this.currentTabId, change, changes);
         /** 标签页的保存和恢复 */
         this.tabState = new TabState(this);
         this.tabBar = new TabBar(tabsContainer, {

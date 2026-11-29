@@ -7,7 +7,7 @@
 <p align="center">极轻量的浏览器 Coding Agent</p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.14.0-f06b32" alt="版本 0.14.0"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.14.1-f06b32" alt="版本 0.14.1"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/dozybot001/Caret" alt="许可证"></a>
 </p>
 

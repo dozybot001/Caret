@@ -117,3 +117,28 @@ test('撤回一处改动：改过、新增、删掉的行各自恢复，其他�
     // 删掉最后一行
     assert.equal(revertLines(base, 'a\nb\nc\n', change(4, 4, 3, 0)), base);
 });
+
+test('撤回前确认行号没有过期：diff 还没跟上内容时不撤回', async () => {
+    const { changesMatch, revertLines } = await import('../src/editor/pending-changes.js');
+    const base = 'a\nb\nc\nd\n';
+    const change = (os, oe, ms, me) => ({
+        originalStartLineNumber: os, originalEndLineNumber: oe, modifiedStartLineNumber: ms, modifiedEndLineNumber: me
+    });
+
+    // 改了第 2 行，在第 3 行后加了一行，删了第 4 行
+    const text = 'a\nB\nc\nx\n';
+    const changes = [change(2, 2, 2, 2), change(3, 0, 4, 4), change(4, 4, 4, 0)];
+    assert.equal(changesMatch(base, text, changes), true);
+    assert.equal(changesMatch(base, base, []), true);
+    assert.equal(changesMatch(base, text, []), false);
+
+    // 撤回加的那一行以后，同一份改动已经对不上新内容：再照它撤回会删掉没改过的行
+    const inserted = [change(1, 0, 2, 3)];
+    const once = revertLines(base, 'a\nx\ny\nb\nc\nd\n', inserted[0]);
+    assert.equal(once, base);
+    assert.equal(changesMatch(base, once, inserted), false);
+    // 行数刚好对得上、内容对不上的也不算
+    assert.equal(changesMatch(base, 'a\nB\nC\nd\n', [change(2, 2, 2, 2)]), false);
+    // 行号超出内容
+    assert.equal(changesMatch(base, base, [change(9, 9, 9, 9)]), false);
+});

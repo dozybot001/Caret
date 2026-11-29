@@ -36,6 +36,38 @@ export function revertLines(base, text, change) {
 }
 
 /**
+ * 行级改动是否对得上现在的内容：两处改动之间的行没有变，两边应该一样。
+ * 编辑器改完内容后要过一会儿才重新计算 diff，这期间拿到的还是改之前的行号，照它撤回会改错行
+ * @param {string} base - 改动前的内容（LF 换行）
+ * @param {string} text - 现在的内容（LF 换行）
+ * @param {Array<Object>} changes - Monaco 的全部行级改动，从上到下，见 revertLines
+ * @returns {boolean}
+ */
+export function changesMatch(base, text, changes) {
+    const original = base.split('\n');
+    const lines = text.split('\n');
+    const same = (from, to, count) => {
+        for (let i = 0; i < count; i++) if (original[from + i] !== lines[to + i]) return false;
+        return true;
+    };
+
+    // 两边各自检查到第几行（从 0 开始）
+    let checked = 0;
+    let checkedText = 0;
+    for (const change of changes) {
+        const { originalStartLineNumber, originalEndLineNumber, modifiedStartLineNumber, modifiedEndLineNumber } = change;
+        const start = originalEndLineNumber === 0 ? originalStartLineNumber : originalStartLineNumber - 1;
+        const startText = modifiedEndLineNumber === 0 ? modifiedStartLineNumber : modifiedStartLineNumber - 1;
+        const unchanged = start - checked;
+        if (unchanged < 0 || unchanged !== startText - checkedText || !same(checked, checkedText, unchanged)) return false;
+        checked = originalEndLineNumber === 0 ? start : originalEndLineNumber;
+        checkedText = modifiedEndLineNumber === 0 ? startText : modifiedEndLineNumber;
+    }
+    const rest = original.length - checked;
+    return rest >= 0 && rest === lines.length - checkedText && same(checked, checkedText, rest);
+}
+
+/**
  * 磁盘上的文件是否已经不是 Caret 读到的样子：新文件被其他程序建了出来，或者已有的文件被改过、删掉
  * @param {Object} fileManager - 文件管理器
  * @param {Object} tab - 标签页
@@ -134,12 +166,16 @@ export class PendingChanges {
      * 撤回一处改动，同一个文件的其他改动留着
      * @param {string} path - 文件路径
      * @param {Object} change - Monaco 的行级改动，见 revertLines
+     * @param {Array<Object>} changes - 这个文件的全部行级改动，用来确认行号没有过期
      */
-    revert(path, change) {
+    revert(path, change, changes) {
         const { editor } = this;
         const tab = editor.getTab(path);
         if (!tab || tab.isNew) return;
-        this._replaceText(tab, revertLines(tab.original, editor.modelText(tab), change));
+        const text = editor.modelText(tab);
+        // 连续点击时 diff 还没跟上刚才的撤回，这一下不处理
+        if (!changesMatch(tab.original, text, changes)) return;
+        this._replaceText(tab, revertLines(tab.original, text, change));
         editor.refreshDirty(tab);
         if (!tab.isDirty) {
             tab.showDiff = false;
